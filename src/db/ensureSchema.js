@@ -1,0 +1,121 @@
+import { createPool } from './index.js';
+
+/**
+ * Ensures additive columns, tables, and indexes exist cleanly on both
+ * fresh databases and pre-existing installations without losing any user data.
+ */
+export async function ensureSchemaUpgraded() {
+  const pool = createPool();
+
+  await pool.query(`
+    DO $$ BEGIN
+      IF NOT EXISTS (
+        SELECT 1 FROM information_schema.columns
+        WHERE table_name = 'users' AND column_name = 'email_verified'
+      ) THEN
+        ALTER TABLE users ADD COLUMN email_verified boolean NOT NULL DEFAULT true;
+        ALTER TABLE users ALTER COLUMN email_verified SET DEFAULT false;
+      END IF;
+    END $$;
+
+    ALTER TABLE users
+      ADD COLUMN IF NOT EXISTS avatar_url text,
+      ADD COLUMN IF NOT EXISTS avatar_storage_key text;
+
+    CREATE TABLE IF NOT EXISTS department_head_invitations (
+      id serial PRIMARY KEY,
+      code_hash text NOT NULL UNIQUE,
+      label text NOT NULL DEFAULT 'Department Head Authorization',
+      intended_email text,
+      expires_at timestamp NOT NULL,
+      used_at timestamp,
+      used_by_user_id integer REFERENCES users(id),
+      revoked_at timestamp,
+      created_by_user_id integer REFERENCES users(id),
+      created_at timestamp NOT NULL DEFAULT now()
+    );
+
+    CREATE TABLE IF NOT EXISTS email_verification_tokens (
+      id serial PRIMARY KEY,
+      user_id integer NOT NULL REFERENCES users(id),
+      token_hash text NOT NULL UNIQUE,
+      expires_at timestamp NOT NULL,
+      used_at timestamp,
+      created_at timestamp NOT NULL DEFAULT now()
+    );
+
+    CREATE TABLE IF NOT EXISTS password_reset_tokens (
+      id serial PRIMARY KEY,
+      user_id integer NOT NULL REFERENCES users(id),
+      token_hash text NOT NULL UNIQUE,
+      expires_at timestamp NOT NULL,
+      used_at timestamp,
+      created_at timestamp NOT NULL DEFAULT now()
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_head_invitations_status ON department_head_invitations(expires_at, used_at);
+    CREATE INDEX IF NOT EXISTS idx_email_verification_user ON email_verification_tokens(user_id);
+    CREATE INDEX IF NOT EXISTS idx_password_reset_user ON password_reset_tokens(user_id);
+
+    ALTER TABLE projects
+      ADD COLUMN IF NOT EXISTS semester text NOT NULL DEFAULT 'Semester 1',
+      ADD COLUMN IF NOT EXISTS program text NOT NULL DEFAULT 'B.Sc. Computer Science',
+      ADD COLUMN IF NOT EXISTS keywords text NOT NULL DEFAULT '';
+
+    ALTER TABLE defenses
+      ADD COLUMN IF NOT EXISTS updated_at timestamp NOT NULL DEFAULT now();
+
+    ALTER TABLE notifications
+      ADD COLUMN IF NOT EXISTS read_at timestamp,
+      ADD COLUMN IF NOT EXISTS archived_at timestamp,
+      ADD COLUMN IF NOT EXISTS dedupe_key text;
+
+    CREATE TABLE IF NOT EXISTS project_milestones (
+      id serial PRIMARY KEY,
+      project_id integer NOT NULL REFERENCES projects(id),
+      milestone_type text NOT NULL,
+      title text NOT NULL,
+      description text,
+      due_date text NOT NULL,
+      is_completed boolean NOT NULL DEFAULT false,
+      completed_at timestamp,
+      completed_by_user_id integer REFERENCES users(id),
+      created_at timestamp NOT NULL DEFAULT now(),
+      updated_at timestamp NOT NULL DEFAULT now()
+    );
+
+    CREATE TABLE IF NOT EXISTS project_risk_assessments (
+      id serial PRIMARY KEY,
+      project_id integer NOT NULL REFERENCES projects(id),
+      risk_score integer NOT NULL DEFAULT 0,
+      risk_level text NOT NULL DEFAULT 'LOW',
+      reasons_json text NOT NULL DEFAULT '[]',
+      factors_json text NOT NULL DEFAULT '{}',
+      recommended_action text NOT NULL,
+      summary text NOT NULL,
+      is_current boolean NOT NULL DEFAULT true,
+      assessed_at timestamp NOT NULL DEFAULT now()
+    );
+
+    CREATE INDEX IF NOT EXISTS idx_projects_department ON projects(department_id);
+    CREATE INDEX IF NOT EXISTS idx_projects_academic_year ON projects(academic_year);
+    CREATE INDEX IF NOT EXISTS idx_projects_semester ON projects(semester);
+    CREATE INDEX IF NOT EXISTS idx_projects_status ON projects(status);
+
+    CREATE INDEX IF NOT EXISTS idx_defenses_date ON defenses(defense_date);
+    CREATE INDEX IF NOT EXISTS idx_defenses_room ON defenses(room_id);
+    CREATE INDEX IF NOT EXISTS idx_defenses_project ON defenses(project_id);
+
+    CREATE INDEX IF NOT EXISTS idx_examiner_assign_project ON examiner_assignments(project_id, examiner_id);
+    CREATE INDEX IF NOT EXISTS idx_examiner_assign_defense ON examiner_assignments(defense_id);
+
+    CREATE INDEX IF NOT EXISTS idx_notifications_user_read_created ON notifications(user_id, is_read, created_at);
+    CREATE UNIQUE INDEX IF NOT EXISTS uq_notifications_user_dedupe ON notifications(user_id, dedupe_key);
+
+    CREATE INDEX IF NOT EXISTS idx_milestones_project ON project_milestones(project_id);
+    CREATE INDEX IF NOT EXISTS idx_milestones_due_date ON project_milestones(due_date);
+
+    CREATE INDEX IF NOT EXISTS idx_risk_project_current ON project_risk_assessments(project_id, is_current);
+    CREATE INDEX IF NOT EXISTS idx_risk_level ON project_risk_assessments(risk_level);
+  `);
+}

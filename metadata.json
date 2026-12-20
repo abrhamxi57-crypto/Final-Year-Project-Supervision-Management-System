@@ -1,0 +1,6 @@
+{
+  "name": "DBU ProjectFlow — Debre Berhan University Final-Year Project Supervision",
+  "description": "Debre Berhan University undergraduate final-year project supervision management system covering team formation, proposals, advisor workload, supervision logs, plagiarism tracking, defense scheduling, anonymous examiner assignment, and final evaluation.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

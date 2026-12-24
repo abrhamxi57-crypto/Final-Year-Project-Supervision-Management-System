@@ -8,7 +8,7 @@ import { PageLoader } from '../components/motion/PageLoader';
 
 export function PublicLayout() {
   return (
-    <div className="relative min-h-screen flex flex-col bg-[#f3f7fb] dark:bg-[#081321] text-[#0f2537] dark:text-[#f8fafc]">
+    <div className="relative min-h-screen flex flex-col bg-[#f4f7fb] dark:bg-[#080d28] text-[#0f2537] dark:text-[#f8fafc]">
       <a
         href="#main-content"
         className="sr-only focus:not-sr-only focus:fixed focus:left-4 focus:top-4 focus:z-[130] focus:rounded-[0.875rem] focus:bg-[#1f4e78] focus:px-4 focus:py-2 focus:text-sm focus:text-white focus:border focus:border-[#38bdf8]"

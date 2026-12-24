@@ -58,37 +58,43 @@
   }
 
   .portal-theme {
-    --surface-canvas: #f5f7fb;
+    --surface-canvas: #ebf0f1;
+    --surface-outer: #d7e4e6;
     --surface-elevated: #ffffff;
     --surface-floating: #ffffff;
-    --surface-muted: #eef2f7;
-    --text-ink: #0f172a;
-    --text-secondary: #475569;
-    --border-hairline: rgba(15, 23, 42, 0.075);
-    --border-strong: #cbd5e1;
-    --accent-primary: #229ae6;
-    --accent-primary-hover: #197ec4;
-    --accent-secondary: #1f4e78;
-    --accent-cyan: #0e8ac9;
-    --shadow-card: 0 2px 14px rgba(15, 23, 42, 0.045);
-    --shadow-floating: 0 12px 32px rgba(15, 23, 42, 0.09);
+    --surface-muted: #e3ecec;
+    --sidebar-bg: #3f5a5a;
+    --sidebar-deep: #324a4a;
+    --text-ink: #273b3b;
+    --text-secondary: #5c7070;
+    --border-hairline: rgba(45, 72, 72, 0.09);
+    --border-strong: #c8d6d6;
+    --accent-primary: #d49e2a;
+    --accent-primary-hover: #bc891e;
+    --accent-secondary: #3f5a5a;
+    --accent-cyan: #d49e2a;
+    --shadow-card: 0 10px 26px -12px rgba(31, 52, 52, 0.14), 0 2px 6px rgba(31, 52, 52, 0.04);
+    --shadow-floating: 0 18px 42px -12px rgba(31, 52, 52, 0.22);
   }
 
   .dark .portal-theme {
-    --surface-canvas: #081321;
-    --surface-elevated: #0e1f34;
-    --surface-floating: #132945;
-    --surface-muted: #173355;
-    --text-ink: #f8fafc;
-    --text-secondary: #9bb4ce;
-    --border-hairline: rgba(148, 184, 224, 0.16);
-    --border-strong: rgba(148, 184, 224, 0.28);
-    --accent-primary: #29a8f0;
-    --accent-primary-hover: #1d8ed4;
-    --accent-secondary: #1a6fb3;
-    --accent-cyan: #38bdf8;
-    --shadow-card: 0 2px 18px rgba(0, 0, 0, 0.45);
-    --shadow-floating: 0 18px 42px rgba(0, 0, 0, 0.7);
+    --surface-canvas: #162426;
+    --surface-outer: #0d1718;
+    --surface-elevated: #1e3133;
+    --surface-floating: #243b3e;
+    --surface-muted: #294346;
+    --sidebar-bg: #1f3335;
+    --sidebar-deep: #152426;
+    --text-ink: #f1f6f6;
+    --text-secondary: #9fb5b5;
+    --border-hairline: rgba(180, 212, 212, 0.13);
+    --border-strong: rgba(180, 212, 212, 0.24);
+    --accent-primary: #dfb044;
+    --accent-primary-hover: #c9992e;
+    --accent-secondary: #2d4c4f;
+    --accent-cyan: #dfb044;
+    --shadow-card: 0 10px 28px -10px rgba(0, 0, 0, 0.45);
+    --shadow-floating: 0 20px 48px -12px rgba(0, 0, 0, 0.65);
   }
 
   html {
@@ -329,13 +335,13 @@
   }
 
   .portal-theme thead tr {
-    background-color: #d8e5f1;
-    color: #1a4267;
+    background-color: #e3ecec;
+    color: #2d4545;
   }
 
   .dark .portal-theme thead tr {
-    background-color: #12263f;
-    color: #dbeafe;
+    background-color: #1f3335;
+    color: #e3f0f0;
   }
 
   .portal-theme thead th {
@@ -352,16 +358,165 @@
   }
 
   .portal-theme tbody tr:hover {
-    background-color: rgba(37, 99, 235, 0.035);
+    background-color: rgba(63, 90, 90, 0.045);
   }
 
   .dark .portal-theme tbody tr:hover {
-    background-color: rgba(79, 140, 255, 0.065);
+    background-color: rgba(223, 176, 68, 0.08);
   }
 
   .portal-theme tbody td {
     padding-top: 0.9rem;
     padding-bottom: 0.9rem;
+  }
+
+  /* Signature reference-image curved cutout active nav item */
+  .sidebar-nav-active {
+    position: relative;
+    background-color: var(--surface-canvas);
+    color: #2c4343;
+    border-radius: 9999px 0 0 9999px;
+  }
+
+  .dark .sidebar-nav-active {
+    color: #f3f7f7;
+  }
+
+  .sidebar-nav-active::before,
+  .sidebar-nav-active::after {
+    content: '';
+    position: absolute;
+    right: 0;
+    width: 22px;
+    height: 22px;
+    pointer-events: none;
+  }
+
+  .sidebar-nav-active::before {
+    top: -22px;
+    background: radial-gradient(circle at 0 0, transparent 22px, var(--surface-canvas) 22.5px);
+  }
+
+  .sidebar-nav-active::after {
+    bottom: -22px;
+    background: radial-gradient(circle at 0 100%, transparent 22px, var(--surface-canvas) 22.5px);
+  }
+
+  /* Ticket-card semi-circular side notches matching the canvas */
+  .ticket-card-row {
+    position: relative;
+    background-color: var(--surface-elevated);
+    border-radius: 1.125rem;
+    box-shadow: var(--shadow-card);
+    border: 1px solid var(--border-hairline);
+    transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1), box-shadow 200ms ease, border-color 200ms ease;
+  }
+
+  .ticket-card-row:hover {
+    transform: translateY(-2px);
+    border-color: rgba(212, 158, 42, 0.45);
+    box-shadow: 0 16px 32px -14px rgba(31, 52, 52, 0.22);
+  }
+
+  .ticket-card-row::before,
+  .ticket-card-row::after {
+    content: '';
+    position: absolute;
+    top: 50%;
+    transform: translateY(-50%);
+    width: 14px;
+    height: 20px;
+    background-color: var(--surface-canvas);
+    pointer-events: none;
+    z-index: 2;
+  }
+
+  .ticket-card-row::before {
+    left: -1px;
+    border-radius: 0 9999px 9999px 0;
+  }
+
+  .ticket-card-row::after {
+    right: -1px;
+    border-radius: 9999px 0 0 9999px;
+  }
+
+  /* Primary gold pill button inside portal dashboards */
+  .btn-gold-pill {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0.45rem;
+    border-radius: 9999px;
+    background: linear-gradient(135deg, #dda832 0%, #c6911e 100%);
+    color: #ffffff;
+    font-weight: 700;
+    letter-spacing: 0.06em;
+    text-transform: uppercase;
+    box-shadow: 0 6px 16px -4px rgba(198, 145, 30, 0.45);
+    transition: transform 150ms ease, filter 150ms ease, box-shadow 150ms ease;
+    white-space: nowrap;
+  }
+
+  .btn-gold-pill:hover:not(:disabled) {
+    filter: brightness(1.06);
+    transform: translateY(-1px);
+    box-shadow: 0 10px 22px -6px rgba(198, 145, 30, 0.55);
+  }
+
+  .btn-gold-pill:active:not(:disabled) {
+    transform: translateY(0) scale(0.985);
+  }
+
+  /* Harmonize standard portal buttons with gold/teal palette */
+  .portal-theme .btn-primary {
+    background: linear-gradient(135deg, #dda832 0%, #c6911e 100%);
+    border-color: rgba(255, 255, 255, 0.18);
+    border-radius: 9999px;
+    box-shadow: 0 6px 16px -4px rgba(198, 145, 30, 0.42);
+  }
+
+  .portal-theme .btn-secondary {
+    border-radius: 9999px;
+    border-color: var(--border-strong);
+    color: var(--text-ink);
+  }
+
+  .portal-theme .btn-secondary:hover:not(:disabled) {
+    border-color: #d49e2a;
+    background-color: var(--surface-muted);
+  }
+
+  /* Range slider styling for right dark teal insight panel */
+  .portal-range {
+    -webkit-appearance: none;
+    appearance: none;
+    height: 3px;
+    border-radius: 9999px;
+    background: rgba(255, 255, 255, 0.25);
+    outline: none;
+  }
+
+  .portal-range::-webkit-slider-thumb {
+    -webkit-appearance: none;
+    appearance: none;
+    width: 15px;
+    height: 15px;
+    border-radius: 9999px;
+    background: #d49e2a;
+    border: 2px solid #f7e4ad;
+    cursor: pointer;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+  }
+
+  .portal-range::-moz-range-thumb {
+    width: 15px;
+    height: 15px;
+    border-radius: 9999px;
+    background: #d49e2a;
+    border: 2px solid #f7e4ad;
+    cursor: pointer;
+    box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
   }
 
   .bg-grid-academic {

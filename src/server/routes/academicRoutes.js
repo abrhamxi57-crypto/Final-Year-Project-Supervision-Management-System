@@ -36,7 +36,9 @@ import { recalculateProjectHealth } from '../services/projectHealthService.js';
 import {
   ALL_PROJECT_STATUSES,
   calculateAdvisorWorkload,
+  formatDefaultDbuActorId,
   isFormationDeadlinePassed,
+  validateDbuActorId,
   validateDbuInstitutionalEmail,
   validateStatusTransition,
   validateTeamSize,
@@ -276,10 +278,27 @@ academicRoutes.post(
       return res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid student data.' });
     }
     try {
-      const email = parsed.data.email.trim().toLowerCase();
+      const idCheck = validateDbuActorId(parsed.data.studentNumber);
+      if (!idCheck.valid) {
+        return res.status(400).json({ error: idCheck.reason });
+      }
+      const normalizedStudentId = idCheck.normalizedId;
+      const emailCheck = validateDbuInstitutionalEmail(parsed.data.email);
+      if (!emailCheck.valid) {
+        return res.status(400).json({ error: emailCheck.reason });
+      }
+      const email = emailCheck.normalizedEmail;
       const existing = await db.select().from(users).where(eq(users.email, email)).limit(1);
       if (existing.length > 0) {
         return res.status(409).json({ error: 'A user with this email already exists.' });
+      }
+      const existingId = await db
+        .select({ id: users.id })
+        .from(users)
+        .where(eq(users.institutionalId, normalizedStudentId))
+        .limit(1);
+      if (existingId.length > 0) {
+        return res.status(409).json({ error: `Institutional ID "${normalizedStudentId}" is already registered.` });
       }
       const initialPassword =
         parsed.data.initialPassword || crypto.randomBytes(18).toString('base64url');
@@ -288,6 +307,7 @@ academicRoutes.post(
         .insert(users)
         .values({
           uid: `local-${crypto.randomUUID()}`,
+          institutionalId: normalizedStudentId,
           email,
           passwordHash,
           fullName: parsed.data.fullName.trim(),
@@ -301,7 +321,7 @@ academicRoutes.post(
         .insert(students)
         .values({
           userId: newUser.id,
-          studentNumber: parsed.data.studentNumber.trim().toUpperCase(),
+          studentNumber: normalizedStudentId,
           academicYear: parsed.data.academicYear.trim(),
           program: parsed.data.program.trim(),
           gpa: parsed.data.gpa,
@@ -460,9 +480,14 @@ academicRoutes.post(
 
       for (const row of parsed.data.students) {
         const emailCheck = validateDbuInstitutionalEmail(row.email);
-        const studentNum = row.studentNumber.trim().toUpperCase();
+        const idCheck = validateDbuActorId(row.studentNumber);
+        const studentNum = idCheck.normalizedId;
         if (!emailCheck.valid) {
           skipped.push({ studentNumber: studentNum, email: row.email, reason: emailCheck.reason });
+          continue;
+        }
+        if (!idCheck.valid) {
+          skipped.push({ studentNumber: studentNum, email: emailCheck.normalizedEmail, reason: idCheck.reason });
           continue;
         }
         if (existingEmailSet.has(emailCheck.normalizedEmail)) {
@@ -480,6 +505,7 @@ academicRoutes.post(
           .insert(users)
           .values({
             uid: `imp-${crypto.randomUUID()}`,
+            institutionalId: studentNum,
             email: emailCheck.normalizedEmail,
             passwordHash,
             fullName: row.fullName.trim(),
@@ -2338,16 +2364,37 @@ academicRoutes.post(
       return res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid advisor data.' });
     }
     try {
-      const email = parsed.data.email.trim().toLowerCase();
+      const emailCheck = validateDbuInstitutionalEmail(parsed.data.email);
+      if (!emailCheck.valid) {
+        return res.status(400).json({ error: emailCheck.reason });
+      }
+      const email = emailCheck.normalizedEmail;
+      const idCheck = parsed.data.staffNumber
+        ? validateDbuActorId(parsed.data.staffNumber)
+        : { valid: true, normalizedId: '' };
+      if (!idCheck.valid) {
+        return res.status(400).json({ error: idCheck.reason });
+      }
       const exists = await db.select().from(users).where(eq(users.email, email)).limit(1);
       if (exists.length > 0) {
         return res.status(409).json({ error: 'An account with this email already exists.' });
+      }
+      if (idCheck.normalizedId) {
+        const existingId = await db
+          .select({ id: users.id })
+          .from(users)
+          .where(eq(users.institutionalId, idCheck.normalizedId))
+          .limit(1);
+        if (existingId.length > 0) {
+          return res.status(409).json({ error: `Institutional ID "${idCheck.normalizedId}" is already registered.` });
+        }
       }
       const passwordHash = await bcrypt.hash(crypto.randomBytes(18).toString('base64url'), 10);
       const [u] = await db
         .insert(users)
         .values({
           uid: `local-${crypto.randomUUID()}`,
+          institutionalId: idCheck.normalizedId || null,
           email,
           passwordHash,
           fullName: parsed.data.fullName.trim(),
@@ -2358,11 +2405,17 @@ academicRoutes.post(
         })
         .returning();
 
+      const resolvedAdvisorId = idCheck.normalizedId || formatDefaultDbuActorId(u.id);
+      if (!idCheck.normalizedId) {
+        await db.update(users).set({ institutionalId: resolvedAdvisorId }).where(eq(users.id, u.id));
+        u.institutionalId = resolvedAdvisorId;
+      }
+
       const [adv] = await db
         .insert(advisors)
         .values({
           userId: u.id,
-          staffNumber: parsed.data.staffNumber.trim().toUpperCase(),
+          staffNumber: resolvedAdvisorId,
           academicRank: parsed.data.academicRank.trim(),
           specialization: parsed.data.specialization.trim(),
           teachingCreditHours: parsed.data.teachingCreditHours,

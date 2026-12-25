@@ -13,6 +13,7 @@ import { AlertBanner } from '../../components/ui';
 import { AuthSplitShell } from '../../components/auth/AuthSplitShell';
 import { MagneticButton } from '../../components/motion/Primitives';
 import {
+  validateDbuActorId,
   validateDbuInstitutionalEmail,
   validateRegistrationPassword,
 } from '../../utils/domainRules';
@@ -105,13 +106,21 @@ export function RegisterPage() {
       return;
     }
 
-    if (role === 'STUDENT' && studentNumber.trim().length < 3) {
-      setError('Students must provide their institutional Student ID (at least 3 characters).');
-      return;
+    if (role === 'STUDENT' || studentNumber.trim().length > 0 || staffNumber.trim().length > 0) {
+      const candidateId = role === 'STUDENT' ? studentNumber.trim() : staffNumber.trim();
+      if (role === 'STUDENT' || candidateId) {
+        const idCheck = validateDbuActorId(candidateId);
+        if (!idCheck.valid) {
+          setError(idCheck.reason);
+          return;
+        }
+      }
     }
 
     setSubmitting(true);
     try {
+      const explicitId =
+        role === 'STUDENT' ? studentNumber.trim().toUpperCase() : staffNumber.trim().toUpperCase();
       const payload = {
         fullName: fullName.trim(),
         email: emailValidation.normalizedEmail,
@@ -119,10 +128,11 @@ export function RegisterPage() {
         confirmPassword,
         role,
         ...(departmentId ? { departmentId: Number(departmentId) } : {}),
-        ...(role === 'STUDENT' ? { studentNumber: studentNumber.trim() } : {}),
+        ...(explicitId ? { institutionalId: explicitId } : {}),
+        ...(role === 'STUDENT' ? { studentNumber: explicitId } : {}),
         ...(role === 'ADVISOR' || role === 'EXAMINER'
           ? {
-              staffNumber: staffNumber.trim() || null,
+              staffNumber: explicitId || null,
               specialization: specialization.trim() || null,
             }
           : {}),
@@ -341,14 +351,15 @@ export function RegisterPage() {
                 </div>
               )}
 
-              {/* Student ID (Required for Students) */}
+              {/* Student ID (Required for Students — DBU170xxxx format) */}
               {role === 'STUDENT' && (
                 <div>
                   <label
                     htmlFor="reg-student-id"
                     className="block text-xs font-semibold text-[#0f2537] dark:text-slate-200"
                   >
-                    Student ID <span className="text-rose-500">*</span>
+                    Institutional Student ID (<code className="font-mono-tabular">DBU170xxxx</code>){' '}
+                    <span className="text-rose-500">*</span>
                   </label>
                   <input
                     id="reg-student-id"
@@ -356,47 +367,53 @@ export function RegisterPage() {
                     required
                     value={studentNumber}
                     onChange={(e) => setStudentNumber(e.target.value)}
-                    placeholder="DBU-UG-2026-019"
+                    placeholder="DBU1700610"
                     className="input-field mt-1 py-2 font-mono-tabular uppercase"
                   />
                 </div>
               )}
 
-              {/* Optional Staff ID & Specialization (Advisors & Examiners) */}
-              {(role === 'ADVISOR' || role === 'EXAMINER') && (
+              {/* Optional Institutional ID & Specialization (Advisors, Examiners & Department Heads) */}
+              {role !== 'STUDENT' && (
                 <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
                   <div>
                     <label
                       htmlFor="reg-staff-id"
                       className="block text-xs font-semibold text-[#0f2537] dark:text-slate-200"
                     >
-                      Staff ID <span className="text-slate-400 font-normal">(Optional)</span>
+                      Institutional ID (<code className="font-mono-tabular">DBU170xxxx</code>){' '}
+                      <span className="text-slate-400 font-normal">(Optional)</span>
                     </label>
                     <input
                       id="reg-staff-id"
                       type="text"
                       value={staffNumber}
                       onChange={(e) => setStaffNumber(e.target.value)}
-                      placeholder={role === 'ADVISOR' ? 'FAC-1120' : 'EXM-220'}
+                      placeholder="DBU1700105"
                       className="input-field mt-1 py-2 font-mono-tabular uppercase"
                     />
+                    <p className="mt-1 text-[10px] text-slate-500 dark:text-slate-400">
+                      Leave blank to auto-assign a unique DBU170xxxx ID.
+                    </p>
                   </div>
-                  <div>
-                    <label
-                      htmlFor="reg-specialization"
-                      className="block text-xs font-semibold text-[#0f2537] dark:text-slate-200"
-                    >
-                      Specialization <span className="text-slate-400 font-normal">(Optional)</span>
-                    </label>
-                    <input
-                      id="reg-specialization"
-                      type="text"
-                      value={specialization}
-                      onChange={(e) => setSpecialization(e.target.value)}
-                      placeholder="Distributed Systems"
-                      className="input-field mt-1 py-2"
-                    />
-                  </div>
+                  {(role === 'ADVISOR' || role === 'EXAMINER') && (
+                    <div>
+                      <label
+                        htmlFor="reg-specialization"
+                        className="block text-xs font-semibold text-[#0f2537] dark:text-slate-200"
+                      >
+                        Specialization <span className="text-slate-400 font-normal">(Optional)</span>
+                      </label>
+                      <input
+                        id="reg-specialization"
+                        type="text"
+                        value={specialization}
+                        onChange={(e) => setSpecialization(e.target.value)}
+                        placeholder="Distributed Systems"
+                        className="input-field mt-1 py-2"
+                      />
+                    </div>
+                  )}
                 </div>
               )}
 

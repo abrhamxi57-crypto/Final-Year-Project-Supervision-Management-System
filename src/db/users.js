@@ -1,7 +1,10 @@
 import { eq } from 'drizzle-orm';
 import { db } from './index.js';
 import { departments, students, users } from './schema.js';
-import { validateDbuInstitutionalEmail } from '../utils/domainRules.js';
+import {
+  formatDefaultDbuActorId,
+  validateDbuInstitutionalEmail,
+} from '../utils/domainRules.js';
 
 export async function getOrCreateFirebaseUser(
   uid,
@@ -64,6 +67,18 @@ export async function getOrCreateFirebaseUser(
       .returning();
 
     const createdUser = result[0];
+    const resolvedInstitutionalId =
+      createdUser.institutionalId && /^DBU170\d{4,6}$/.test(createdUser.institutionalId)
+        ? createdUser.institutionalId
+        : formatDefaultDbuActorId(createdUser.id);
+    if (createdUser.institutionalId !== resolvedInstitutionalId) {
+      await db
+        .update(users)
+        .set({ institutionalId: resolvedInstitutionalId })
+        .where(eq(users.id, createdUser.id));
+      createdUser.institutionalId = resolvedInstitutionalId;
+    }
+
     if (createdUser.role === 'STUDENT') {
       const existingStudent = await db
         .select({ id: students.id })
@@ -74,7 +89,7 @@ export async function getOrCreateFirebaseUser(
         const deptName = defaultDept[0]?.name ?? 'Software Engineering';
         await db.insert(students).values({
           userId: createdUser.id,
-          studentNumber: `UG-SSO-${createdUser.id}`,
+          studentNumber: resolvedInstitutionalId,
           academicYear: '2026-2027',
           program: `B.Sc. ${deptName}`,
           gpa: 3.0,

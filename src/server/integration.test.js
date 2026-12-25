@@ -926,8 +926,21 @@ test('Self-Registration, Institutional Validation, Email Verification, Password 
     });
     assert.equal(headRegRes.status, 201);
     assert.equal(headRegRes.data.user.role, 'DEPARTMENT_HEAD');
+    assert.match(headRegRes.data.user.institutionalId, /^DBU170\d{4,6}$/);
     createdUserIds.push(headRegRes.data.user.id);
 
+    const badIdRes = await publicPost('/api/auth/register', {
+      fullName: 'Bad ID Student',
+      email: `badid.${stamp}@dbu.edu.et`,
+      password: 'ValidPass123!',
+      confirmPassword: 'ValidPass123!',
+      role: 'STUDENT',
+      studentNumber: `UG-2026-001`,
+      departmentId: firstDeptId,
+    });
+    assert.equal(badIdRes.status, 400);
+
+    const idSuffix = String(stamp).slice(-5);
     const stuEmail = `stu.reg.${stamp}@dbu.edu.et`;
     const stuReg = await publicPost('/api/auth/register', {
       fullName: 'Selamawit Bekele',
@@ -935,10 +948,11 @@ test('Self-Registration, Institutional Validation, Email Verification, Password 
       password: 'StuPass123!',
       confirmPassword: 'StuPass123!',
       role: 'STUDENT',
-      studentNumber: `DBU-STU-${stamp}`,
+      studentNumber: `DBU170${idSuffix}`,
       departmentId: firstDeptId,
     });
     assert.equal(stuReg.status, 201);
+    assert.equal(stuReg.data.user.institutionalId, `DBU170${idSuffix}`);
     assert.equal(stuReg.data.verificationMode, 'DEMO');
     createdUserIds.push(stuReg.data.user.id);
 
@@ -948,7 +962,7 @@ test('Self-Registration, Institutional Validation, Email Verification, Password 
       password: 'StuPass123!',
       confirmPassword: 'StuPass123!',
       role: 'STUDENT',
-      studentNumber: `DBU-STU-DUP-${stamp}`,
+      studentNumber: `DBU170${String(Number(idSuffix) + 1).padStart(5, '0')}`,
       departmentId: firstDeptId,
     });
     assert.equal(dupStuReg.status, 409);
@@ -963,6 +977,7 @@ test('Self-Registration, Institutional Validation, Email Verification, Password 
       departmentId: firstDeptId,
     });
     assert.equal(advReg.status, 201);
+    assert.match(advReg.data.user.institutionalId, /^DBU170\d{4,6}$/);
     createdUserIds.push(advReg.data.user.id);
 
     const exEmail = `exm.reg.${stamp}@dbu.edu.et`;
@@ -972,10 +987,11 @@ test('Self-Registration, Institutional Validation, Email Verification, Password 
       password: 'ExmPass123!',
       confirmPassword: 'ExmPass123!',
       role: 'EXAMINER',
-      staffNumber: `DBU-EX-${stamp}`,
+      staffNumber: `DBU170${String(Number(idSuffix) + 2).padStart(5, '0')}`,
       departmentId: firstDeptId,
     });
     assert.equal(exReg.status, 201);
+    assert.match(exReg.data.user.institutionalId, /^DBU170\d{4,6}$/);
     createdUserIds.push(exReg.data.user.id);
 
     const preVerifyLogin = await publicPost('/api/auth/login', {
@@ -1391,6 +1407,46 @@ test('SRS Compliance Suite: FR-15, FR-84, FR-90, FR-93, FR-94/96/98, FR-99/102/1
   });
   assert.equal(csvRes.status, 200);
   assert.ok((csvRes.headers.get('content-type') || '').includes('text/csv'));
+
+  // Reject non-@dbu.edu.et emails on admin provisioning routes
+  const gmailStu = await apiJson('/api/students', headToken, {
+    method: 'POST',
+    body: {
+      fullName: 'External Gmail Student',
+      email: 'external.student@gmail.com',
+      studentNumber: 'DBU1709991',
+      academicYear: '2026-2027',
+      program: 'B.Sc. Computer Science',
+      departmentId: fixtures.csDept.id,
+      gpa: 3.5,
+    },
+  });
+  assert.equal(gmailStu.status, 400);
+
+  const gmailAdv = await apiJson('/api/advisors', headToken, {
+    method: 'POST',
+    body: {
+      fullName: 'External Gmail Advisor',
+      email: 'external.advisor@gmail.com',
+      staffNumber: 'DBU1709992',
+      academicRank: 'Lecturer',
+      specialization: 'AI',
+      departmentId: fixtures.csDept.id,
+    },
+  });
+  assert.equal(gmailAdv.status, 400);
+
+  const gmailExm = await apiJson('/api/examiners', headToken, {
+    method: 'POST',
+    body: {
+      fullName: 'External Gmail Examiner',
+      email: 'external.examiner@gmail.com',
+      staffNumber: 'DBU1709993',
+      affiliation: 'External',
+      specialization: 'Security',
+    },
+  });
+  assert.equal(gmailExm.status, 400);
 
   const pdfRes = await fetch(`${baseUrl}/api/reports/export?type=PROJECT_PROGRESS&format=pdf`, {
     headers: { Authorization: `Bearer ${headToken}` },

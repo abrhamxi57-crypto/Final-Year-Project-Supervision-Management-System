@@ -25,6 +25,7 @@ export const departments = pgTable('departments', {
 export const users = pgTable('users', {
   id: serial('id').primaryKey(),
   uid: text('uid').notNull().unique(),
+  institutionalId: text('institutional_id').unique(), // Universal DBU170xxxx ID for all 4 roles
   email: text('email').notNull().unique(),
   passwordHash: text('password_hash'),
   fullName: text('full_name').notNull(),

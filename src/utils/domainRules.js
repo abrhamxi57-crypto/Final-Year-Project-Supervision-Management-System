@@ -827,6 +827,32 @@ export const DBU_EMAIL_DOMAIN = '@dbu.edu.et';
 export const DBU_INSTITUTIONAL_EMAIL_REGEX =
   /^[a-z0-9](?:[a-z0-9._-]{0,62}[a-z0-9])?@dbu\.edu\.et$/;
 
+// Universal DBU170xxxx Institutional ID for ALL 4 actor roles (Student, Advisor, Examiner, Department Head)
+export const DBU_ACTOR_ID_REGEX = /^DBU170\d{4,6}$/;
+
+export function formatDefaultDbuActorId(userId) {
+  return `DBU170${String(userId).padStart(4, '0')}`;
+}
+
+export function validateDbuActorId(rawId) {
+  const normalized = String(rawId ?? '').trim().toUpperCase();
+  if (!normalized) {
+    return {
+      valid: false,
+      normalizedId: '',
+      reason: 'Institutional ID is required (format: DBU170xxxx, e.g., DBU1700610).',
+    };
+  }
+  if (!DBU_ACTOR_ID_REGEX.test(normalized)) {
+    return {
+      valid: false,
+      normalizedId: normalized,
+      reason: 'Institutional ID must follow the format DBU170xxxx (e.g., DBU1700610).',
+    };
+  }
+  return { valid: true, normalizedId: normalized };
+}
+
 export function normalizeDbuEmail(email) {
   return String(email ?? '').trim().toLowerCase();
 }

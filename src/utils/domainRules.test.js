@@ -22,6 +22,8 @@ import {
   sanitizeDefenseForRole,
   SELF_REGISTRATION_ROLES,
   validateAvatarFileMeta,
+  validateDbuActorId,
+  formatDefaultDbuActorId,
   validateDbuInstitutionalEmail,
   validateDefenseSchedule,
   validateDocumentUpload,
@@ -540,4 +542,17 @@ test('SRS Compliance: 10 weighted milestones, rubric validation (sum=100%), grad
   assert.equal(isFormationDeadlinePassed('2026-12-25', ref), false);
   assert.equal(isFormationDeadlinePassed('2026-12-30', ref), false);
   assert.equal(isFormationDeadlinePassed(null, ref), false);
+});
+
+test('Universal DBU170 Actor IDs: accepts DBU170xxxx format and rejects non-standard IDs', () => {
+  assert.equal(formatDefaultDbuActorId(25), 'DBU1700025');
+  assert.equal(formatDefaultDbuActorId(1042), 'DBU1701042');
+  assert.equal(validateDbuActorId('dbu1700610').valid, true);
+  assert.equal(validateDbuActorId('DBU1700610').normalizedId, 'DBU1700610');
+  assert.equal(validateDbuActorId('DBU170123456').valid, true);
+  assert.equal(validateDbuActorId('UG-2026-017').valid, false);
+  assert.equal(validateDbuActorId('FAC-1221').valid, false);
+  assert.equal(validateDbuActorId('DBU1800001').valid, false);
+  assert.equal(validateDbuActorId('DBU17012').valid, false);
+  assert.equal(validateDbuActorId('').valid, false);
 });

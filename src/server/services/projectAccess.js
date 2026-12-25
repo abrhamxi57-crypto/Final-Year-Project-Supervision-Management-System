@@ -23,11 +23,27 @@ export function canUserViewExaminers(
 }
 
 /**
+ * Returns the departmentId scope for a DEPARTMENT_HEAD when enforcing FR-87.
+ * Falls back to null (college-wide access) only if the user record has no department assigned.
+ */
+export function getHeadDepartmentScope(user) {
+  if (!user || user.role !== 'DEPARTMENT_HEAD') return null;
+  return user.departmentId ?? null;
+}
+
+/**
  * Returns the list of project IDs that the authenticated user is authorized to access.
  * Returns null for DEPARTMENT_HEAD (indicating full departmental access).
  */
 export async function getAccessibleProjectIds(user) {
   if (user.role === 'DEPARTMENT_HEAD') {
+    if (user.departmentId) {
+      const deptProjects = await db
+        .select({ id: projects.id })
+        .from(projects)
+        .where(eq(projects.departmentId, user.departmentId));
+      return deptProjects.map((p) => p.id);
+    }
     return null;
   }
 

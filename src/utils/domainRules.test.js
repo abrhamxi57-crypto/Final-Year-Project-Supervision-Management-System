@@ -4,13 +4,21 @@ import {
   addMinutesToTime,
   calculateAdvisorWorkload,
   canViewExaminerIdentity,
+  computeCompositeProjectScore,
   computeMilestoneDeadlineState,
+  computeRubricScore,
   computeWeightedEvaluationScore,
+  computeWeightedProgressFromMilestones,
+  DEFAULT_10_SRS_MILESTONES,
   DEFAULT_DEADLINE_WARNING_CONFIG,
   DEFAULT_RISK_CONFIG,
+  DEFAULT_SRS_GRADE_SCALE,
+  DEFAULT_SRS_RUBRIC_CRITERIA,
   evaluatePlagiarismStatus,
   evaluateProjectHealth,
   isExternalPlagiarismProvider,
+  isFormationDeadlinePassed,
+  resolveLetterGradeFromScale,
   sanitizeDefenseForRole,
   SELF_REGISTRATION_ROLES,
   validateAvatarFileMeta,
@@ -18,6 +26,7 @@ import {
   validateDefenseSchedule,
   validateDocumentUpload,
   validateRegistrationPassword,
+  validateRubricWeights,
   validateStatusTransition,
   validateSupervisionMeeting,
   validateTeamSize,
@@ -172,6 +181,8 @@ test('BR-08, BR-10 & Section 18: detects room and examiner scheduling conflicts 
 
 test('Section 8: validates legal vs illegal project status workflow transitions', () => {
   assert.equal(validateStatusTransition('PROPOSAL_REJECTED', 'PROPOSAL_SUBMITTED').valid, true);
+  assert.equal(validateStatusTransition('TEAM_FORMATION', 'ADVISOR_ASSIGNED').valid, true);
+  assert.equal(validateStatusTransition('ADVISOR_ASSIGNED', 'PROPOSAL_SUBMITTED').valid, true);
   assert.equal(validateStatusTransition('TEAM_FORMATION', 'DEFENSE_SCHEDULED').valid, false);
   assert.equal(validateStatusTransition('QUALIFIED_FOR_DEFENSE', 'DEFENSE_SCHEDULED').valid, true);
 });
@@ -487,4 +498,46 @@ test('Profile Photo Validation: permits JPG/JPEG/PNG/WebP up to 5 MB and rejects
   assert.equal(validateAvatarFileMeta('photo.jpg', 'text/html', 1024).valid, false);
   assert.equal(validateAvatarFileMeta('empty.png', 'image/png', 0).valid, false);
   assert.equal(validateAvatarFileMeta('huge.png', 'image/png', 5 * 1024 * 1024 + 1).valid, false);
+});
+
+test('SRS Compliance: 10 weighted milestones, rubric validation (sum=100%), grade scale, composite score, and team deadline', () => {
+  assert.equal(DEFAULT_10_SRS_MILESTONES.length, 10);
+  const approvalSeed = DEFAULT_10_SRS_MILESTONES.map((m) => ({
+    ...m,
+    isCompleted: m.completedOnApproval,
+  }));
+  assert.equal(computeWeightedProgressFromMilestones(approvalSeed), 30);
+
+  const partial = [
+    { weightPercent: 10, isCompleted: true },
+    { weightPercent: 10, isCompleted: true },
+    { weightPercent: 10, isCompleted: true },
+    { weightPercent: 10, isCompleted: true },
+    { weightPercent: 60, isCompleted: false },
+  ];
+  assert.equal(computeWeightedProgressFromMilestones(partial), 40);
+
+  assert.equal(validateRubricWeights(DEFAULT_SRS_RUBRIC_CRITERIA).valid, true);
+  assert.equal(validateRubricWeights([{ name: 'Only One', weightPercent: 80 }]).valid, false);
+
+  const scores = DEFAULT_SRS_RUBRIC_CRITERIA.map((c) => ({ name: c.name, score: 90 }));
+  const rubricResult = computeRubricScore(scores, DEFAULT_SRS_RUBRIC_CRITERIA, DEFAULT_SRS_GRADE_SCALE);
+  assert.equal(rubricResult.totalScore, 90);
+  assert.equal(rubricResult.letterGrade, 'A+');
+  assert.equal(rubricResult.gradePoint, 4.0);
+
+  assert.equal(resolveLetterGradeFromScale(86).letterGrade, 'A');
+  assert.equal(resolveLetterGradeFromScale(82).letterGrade, 'A-');
+  assert.equal(resolveLetterGradeFromScale(55).letterGrade, 'C');
+  assert.equal(resolveLetterGradeFromScale(35).letterGrade, 'F');
+
+  const composite = computeCompositeProjectScore([80], [90], 40, 60);
+  assert.equal(composite.totalScore, 86);
+  assert.equal(composite.letterGrade, 'A');
+
+  const ref = new Date('2026-12-25T10:00:00Z');
+  assert.equal(isFormationDeadlinePassed('2026-12-24', ref), true);
+  assert.equal(isFormationDeadlinePassed('2026-12-25', ref), false);
+  assert.equal(isFormationDeadlinePassed('2026-12-30', ref), false);
+  assert.equal(isFormationDeadlinePassed(null, ref), false);
 });

@@ -14,11 +14,13 @@ import {
   evaluations,
   examinerAssignments,
   examiners,
+  gradeScales,
   notifications,
   plagiarismChecks,
   projects,
   projectTeams,
   proposals,
+  rubricCriteria,
   students,
   systemSettings,
   users,
@@ -38,15 +40,23 @@ import {
   canAccessProject,
   canUserViewExaminers,
   getAccessibleProjectIds,
+  getHeadDepartmentScope,
 } from '../services/projectAccess.js';
 import { markMilestoneTypeCompletedForProjects } from '../services/deadlineService.js';
 import { recalculateProjectHealth } from '../services/projectHealthService.js';
+import { buildCsvReport, buildPdfReport } from '../services/reportExportService.js';
 import {
   addMinutesToTime,
   calculateAdvisorWorkload,
+  computeCompositeProjectScore,
+  computeRubricScore,
   computeWeightedEvaluationScore,
+  DEFAULT_SRS_GRADE_SCALE,
+  DEFAULT_SRS_RUBRIC_CRITERIA,
+  resolveLetterGradeFromScale,
   sanitizeDefenseForRole,
   validateDefenseSchedule,
+  validateRubricWeights,
 } from '../../utils/domainRules.js';
 
 export const defenseAndAdminRoutes = Router();
@@ -1215,13 +1225,136 @@ defenseAndAdminRoutes.put(
   }
 );
 
+// ======================== CONFIGURABLE RUBRIC & GRADE SCALE (SRS FR-99, FR-101, BR-15) ========================
+async function loadActiveRubricAndScale(departmentId = null) {
+  const allCriteria = await db
+    .select()
+    .from(rubricCriteria)
+    .orderBy(asc(rubricCriteria.sortOrder), asc(rubricCriteria.id));
+  const deptCriteria = departmentId
+    ? allCriteria.filter((c) => c.departmentId === departmentId)
+    : [];
+  const defaultCriteria = allCriteria.filter((c) => c.departmentId === null);
+  const activeCriteria =
+    deptCriteria.length > 0
+      ? deptCriteria
+      : defaultCriteria.length > 0
+      ? defaultCriteria
+      : DEFAULT_SRS_RUBRIC_CRITERIA.map((c, idx) => ({ id: idx + 1, ...c, sortOrder: idx + 1 }));
+
+  const allScales = await db
+    .select()
+    .from(gradeScales)
+    .orderBy(asc(gradeScales.sortOrder), asc(gradeScales.id));
+  const deptScales = departmentId
+    ? allScales.filter((g) => g.departmentId === departmentId)
+    : [];
+  const defaultScales = allScales.filter((g) => g.departmentId === null);
+  const activeGradeScale =
+    deptScales.length > 0
+      ? deptScales
+      : defaultScales.length > 0
+      ? defaultScales
+      : DEFAULT_SRS_GRADE_SCALE.map((g, idx) => ({ id: idx + 1, ...g, sortOrder: idx + 1 }));
+
+  return { activeCriteria, activeGradeScale };
+}
+
+defenseAndAdminRoutes.get('/rubric', requireAuth, async (req, res) => {
+  try {
+    const deptScope = getHeadDepartmentScope(req.authUser);
+    const { activeCriteria } = await loadActiveRubricAndScale(deptScope);
+    const policy = await getPolicyMap();
+    return res.json({
+      criteria: activeCriteria,
+      totalWeight: Number(
+        activeCriteria.reduce((acc, c) => acc + Number(c.weightPercent || 0), 0).toFixed(2)
+      ),
+      advisorSharePercent: Number(policy.advisor_evaluation_share_percent || 40),
+      examinerSharePercent: Number(policy.examiner_evaluation_share_percent || 60),
+    });
+  } catch (error) {
+    console.error('Rubric query failed:', error);
+    return res.status(500).json({ error: 'Unable to load evaluation rubric.' });
+  }
+});
+
+const updateRubricSchema = z.object({
+  criteria: z
+    .array(
+      z.object({
+        name: z.string().trim().min(2).max(100),
+        weightPercent: z.coerce.number().positive().max(100),
+      })
+    )
+    .min(1)
+    .max(20),
+});
+
+defenseAndAdminRoutes.put(
+  '/rubric',
+  requireAuth,
+  requireRole('DEPARTMENT_HEAD'),
+  async (req, res) => {
+    const parsed = updateRubricSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid rubric payload.' });
+    }
+    const validation = validateRubricWeights(parsed.data.criteria);
+    if (!validation.valid) {
+      return res.status(400).json({ error: validation.reason });
+    }
+    try {
+      const deptScope = getHeadDepartmentScope(req.authUser);
+      await db.transaction(async (tx) => {
+        if (deptScope) {
+          await tx.delete(rubricCriteria).where(eq(rubricCriteria.departmentId, deptScope));
+        } else {
+          await tx.delete(rubricCriteria).where(isNull(rubricCriteria.departmentId));
+        }
+        await tx.insert(rubricCriteria).values(
+          parsed.data.criteria.map((c, idx) => ({
+            departmentId: deptScope ?? null,
+            name: c.name.trim(),
+            weightPercent: Number(c.weightPercent),
+            sortOrder: idx + 1,
+          }))
+        );
+      });
+      await recordAuditLog({
+        actor: req.authUser,
+        action: 'RUBRIC_UPDATED',
+        entityType: 'rubric',
+        entityId: deptScope ?? 'global',
+        newValue: `${parsed.data.criteria.length} criteria (total ${validation.totalWeight}%)`,
+      });
+      const { activeCriteria } = await loadActiveRubricAndScale(deptScope);
+      return res.json({ criteria: activeCriteria, totalWeight: validation.totalWeight });
+    } catch (error) {
+      console.error('Rubric update failed:', error);
+      return res.status(500).json({ error: 'Unable to save evaluation rubric.' });
+    }
+  }
+);
+
+defenseAndAdminRoutes.get('/grade-scale', requireAuth, async (req, res) => {
+  try {
+    const deptScope = getHeadDepartmentScope(req.authUser);
+    const { activeGradeScale } = await loadActiveRubricAndScale(deptScope);
+    return res.json({ gradeScale: activeGradeScale });
+  } catch (error) {
+    console.error('Grade scale query failed:', error);
+    return res.status(500).json({ error: 'Unable to load grade scale.' });
+  }
+});
+
 // ======================== EVALUATIONS ========================
 defenseAndAdminRoutes.get('/evaluations', requireAuth, async (req, res) => {
   try {
     const u = req.authUser;
     const accessibleIds = await getAccessibleProjectIds(u);
     const policy = await getPolicyMap();
-    const revealAfterDefense = policy.reveal_examiner_after_defense === 'true';
+    const { activeGradeScale } = await loadActiveRubricAndScale(getHeadDepartmentScope(u));
 
     const rows = await db
       .select({
@@ -1233,14 +1366,18 @@ defenseAndAdminRoutes.get('/evaluations', requireAuth, async (req, res) => {
         documentationScore: evaluations.documentationScore,
         presentationScore: evaluations.presentationScore,
         totalScore: evaluations.totalScore,
+        criteriaScoresJson: evaluations.criteriaScoresJson,
         recommendation: evaluations.recommendation,
         comments: evaluations.comments,
+        isPublished: evaluations.isPublished,
+        publishedAt: evaluations.publishedAt,
         submittedAt: evaluations.submittedAt,
         evaluatorName: users.fullName,
         evaluatorAvatarUrl: users.avatarUrl,
         projectCode: projects.projectCode,
         projectTitle: projects.title,
         projectStatus: projects.status,
+        resultsPublished: projects.resultsPublished,
       })
       .from(evaluations)
       .innerJoin(users, eq(evaluations.evaluatorUserId, users.id))
@@ -1252,8 +1389,23 @@ defenseAndAdminRoutes.get('/evaluations', requireAuth, async (req, res) => {
 
     const cfg = resolveInstitutionConfig(policy);
 
-    // BR-06: Mask examiner evaluator identity for students and restricted advisors
+    // BR-06 & FR-102/103: Mask examiner identity & hide unpublished student scores until released
     const sanitized = scoped.map((r) => {
+      let criteriaScores = null;
+      if (r.criteriaScoresJson) {
+        try {
+          criteriaScores = JSON.parse(r.criteriaScoresJson);
+        } catch {
+          criteriaScores = null;
+        }
+      }
+      const gradeMeta = resolveLetterGradeFromScale(r.totalScore, activeGradeScale);
+      const base = {
+        ...r,
+        criteriaScores,
+        letterGrade: gradeMeta.letterGrade,
+        gradePoint: gradeMeta.gradePoint,
+      };
       if (r.evaluatorRole === 'EXAMINER') {
         const defenseDone = ['DEFENSE_COMPLETED', 'COMPLETED', 'ARCHIVED'].includes(r.projectStatus);
         const visible = canUserViewExaminers(u, {
@@ -1262,14 +1414,11 @@ defenseAndAdminRoutes.get('/evaluations', requireAuth, async (req, res) => {
           defenseStatus: defenseDone ? 'COMPLETED' : 'SCHEDULED',
         });
         if (!visible) {
-          return {
-            ...r,
-            evaluatorName: 'Defense Panel Examiner (Confidential)',
-            evaluatorAvatarUrl: null,
-          };
+          base.evaluatorName = 'Defense Panel Examiner (Confidential)';
+          base.evaluatorAvatarUrl = null;
         }
       }
-      return r;
+      return base;
     });
 
     return res.json({ evaluations: sanitized });
@@ -1282,9 +1431,17 @@ defenseAndAdminRoutes.get('/evaluations', requireAuth, async (req, res) => {
 const createEvaluationSchema = z.object({
   projectId: z.number().int().positive(),
   defenseId: z.number().int().positive().optional().nullable(),
-  technicalScore: z.number().min(0).max(100),
-  documentationScore: z.number().min(0).max(100),
-  presentationScore: z.number().min(0).max(100),
+  technicalScore: z.number().min(0).max(100).optional(),
+  documentationScore: z.number().min(0).max(100).optional(),
+  presentationScore: z.number().min(0).max(100).optional(),
+  criteriaScores: z
+    .array(
+      z.object({
+        name: z.string().trim().min(1),
+        score: z.coerce.number().min(0).max(100),
+      })
+    )
+    .optional(),
   recommendation: z.enum([
     'PASS',
     'PASS_WITH_MINOR_REVISIONS',
@@ -1309,22 +1466,70 @@ defenseAndAdminRoutes.post(
         return res.status(403).json({ error: 'Not authorized to evaluate this project.' });
       }
 
-      const policy = await getPolicyMap();
-      let weights = { technical: 0.45, documentation: 0.3, presentation: 0.25 };
-      try {
-        if (policy.evaluation_weights_json) {
-          weights = JSON.parse(policy.evaluation_weights_json);
-        }
-      } catch {
-        // Fallback to default weights
+      const [projRow] = await db
+        .select()
+        .from(projects)
+        .where(eq(projects.id, parsed.data.projectId))
+        .limit(1);
+      if (!projRow) {
+        return res.status(404).json({ error: 'Project not found.' });
+      }
+      // SRS FR-103 / BR-15: Locked results cannot be modified once published
+      if (projRow.resultsPublished) {
+        return res.status(409).json({
+          error: 'FR-103 violation: Final evaluation results for this project have been published and locked.',
+        });
       }
 
-      const { totalScore, letterGrade } = computeWeightedEvaluationScore(
-        parsed.data.technicalScore,
-        parsed.data.documentationScore,
-        parsed.data.presentationScore,
-        weights
-      );
+      const policy = await getPolicyMap();
+      const { activeCriteria, activeGradeScale } = await loadActiveRubricAndScale(projRow.departmentId);
+
+      let totalScore;
+      let letterGrade;
+      let technicalScore = parsed.data.technicalScore ?? 0;
+      let documentationScore = parsed.data.documentationScore ?? 0;
+      let presentationScore = parsed.data.presentationScore ?? 0;
+      let criteriaScoresJson = null;
+
+      if (parsed.data.criteriaScores && parsed.data.criteriaScores.length > 0) {
+        const resRubric = computeRubricScore(
+          parsed.data.criteriaScores,
+          activeCriteria,
+          activeGradeScale
+        );
+        totalScore = resRubric.totalScore;
+        letterGrade = resRubric.letterGrade;
+        criteriaScoresJson = JSON.stringify(parsed.data.criteriaScores);
+        const avgOf = (keywords) => {
+          const matched = parsed.data.criteriaScores.filter((item) =>
+            keywords.some((kw) => item.name.toLowerCase().includes(kw))
+          );
+          if (matched.length === 0) return totalScore;
+          return Number(
+            (matched.reduce((a, b) => a + Number(b.score || 0), 0) / matched.length).toFixed(2)
+          );
+        };
+        technicalScore = avgOf(['problem', 'requirement', 'design', 'implementation', 'testing']);
+        documentationScore = avgOf(['literature', 'documentation']);
+        presentationScore = avgOf(['presentation', 'q&a']);
+      } else {
+        let weights = { technical: 0.45, documentation: 0.3, presentation: 0.25 };
+        try {
+          if (policy.evaluation_weights_json) {
+            weights = JSON.parse(policy.evaluation_weights_json);
+          }
+        } catch {
+          // Fallback to default weights
+        }
+        const computed = computeWeightedEvaluationScore(
+          technicalScore,
+          documentationScore,
+          presentationScore,
+          weights
+        );
+        totalScore = computed.totalScore;
+        letterGrade = resolveLetterGradeFromScale(totalScore, activeGradeScale).letterGrade;
+      }
 
       const [created] = await db
         .insert(evaluations)
@@ -1333,30 +1538,54 @@ defenseAndAdminRoutes.post(
           defenseId: parsed.data.defenseId ?? null,
           evaluatorUserId: req.authUser.id,
           evaluatorRole: req.authUser.role,
-          technicalScore: parsed.data.technicalScore,
-          documentationScore: parsed.data.documentationScore,
-          presentationScore: parsed.data.presentationScore,
+          technicalScore,
+          documentationScore,
+          presentationScore,
           totalScore,
+          criteriaScoresJson,
           recommendation: parsed.data.recommendation,
           comments: parsed.data.comments.trim(),
         })
         .returning();
 
-      // When an examiner or department head submits a defense evaluation, update project final result
-      if (req.authUser.role === 'EXAMINER' || req.authUser.role === 'DEPARTMENT_HEAD') {
+      // SRS FR-100: Compute composite score from Advisor share + Examiner share
+      const projectEvals = await db
+        .select({ evaluatorRole: evaluations.evaluatorRole, totalScore: evaluations.totalScore })
+        .from(evaluations)
+        .where(eq(evaluations.projectId, parsed.data.projectId));
+      const advisorScores = projectEvals
+        .filter((e) => e.evaluatorRole === 'ADVISOR')
+        .map((e) => e.totalScore);
+      const examinerScores = projectEvals
+        .filter((e) => e.evaluatorRole === 'EXAMINER' || e.evaluatorRole === 'DEPARTMENT_HEAD')
+        .map((e) => e.totalScore);
+      const composite = computeCompositeProjectScore(
+        advisorScores,
+        examinerScores,
+        Number(policy.advisor_evaluation_share_percent || 40),
+        Number(policy.examiner_evaluation_share_percent || 60),
+        activeGradeScale
+      );
+
+      // Update project final score & defense completion state
+      if (req.authUser.role === 'EXAMINER' || req.authUser.role === 'DEPARTMENT_HEAD' || composite) {
         const nextStatus =
-          parsed.data.recommendation === 'FAIL' ? 'REVISION_REQUIRED' : 'DEFENSE_COMPLETED';
+          req.authUser.role === 'ADVISOR'
+            ? projRow.status
+            : parsed.data.recommendation === 'FAIL'
+            ? 'REVISION_REQUIRED'
+            : 'DEFENSE_COMPLETED';
         await db
           .update(projects)
           .set({
-            finalScore: totalScore,
-            finalGrade: letterGrade,
+            finalScore: composite?.totalScore ?? totalScore,
+            finalGrade: composite?.letterGrade ?? letterGrade,
             status: nextStatus,
             updatedAt: new Date(),
           })
           .where(eq(projects.id, parsed.data.projectId));
 
-        if (parsed.data.defenseId) {
+        if (parsed.data.defenseId && req.authUser.role !== 'ADVISOR') {
           await db
             .update(defenses)
             .set({ status: 'COMPLETED', updatedAt: new Date() })
@@ -1372,7 +1601,7 @@ defenseAndAdminRoutes.post(
       await notifyUsers({
         userIds: studentUserIds,
         title: 'Project Evaluation Submitted',
-        message: `A ${req.authUser.role.toLowerCase()} evaluation has been recorded (Score: ${totalScore}/100, Recommendation: ${parsed.data.recommendation.replace(/_/g, ' ')}).`,
+        message: `A ${req.authUser.role.toLowerCase()} evaluation has been recorded (Recommendation: ${parsed.data.recommendation.replace(/_/g, ' ')}). Final results will be visible once published by the Department Head.`,
         category: 'EVALUATION_SUBMITTED',
         relatedEntityType: 'project',
         relatedEntityId: parsed.data.projectId,
@@ -1386,10 +1615,93 @@ defenseAndAdminRoutes.post(
         newValue: `${totalScore}/100 (${letterGrade}) — ${parsed.data.recommendation}`,
       });
 
-      return res.status(201).json({ evaluation: created, letterGrade });
+      return res.status(201).json({ evaluation: created, letterGrade, composite });
     } catch (error) {
       console.error('Evaluation submission failed:', error);
       return res.status(500).json({ error: 'Unable to submit evaluation.' });
+    }
+  }
+);
+
+// SRS FR-102 & FR-103 / UC-24: Publish and permanently lock final project evaluation results
+defenseAndAdminRoutes.post(
+  '/projects/:id/publish-results',
+  requireAuth,
+  requireRole('DEPARTMENT_HEAD'),
+  async (req, res) => {
+    const projectId = Number(req.params.id);
+    if (!Number.isInteger(projectId) || projectId <= 0) {
+      return res.status(400).json({ error: 'Invalid project ID.' });
+    }
+    try {
+      const [proj] = await db.select().from(projects).where(eq(projects.id, projectId)).limit(1);
+      if (!proj) return res.status(404).json({ error: 'Project not found.' });
+      const headScope = getHeadDepartmentScope(req.authUser);
+      if (headScope && proj.departmentId !== headScope) {
+        return res.status(403).json({
+          error: 'FR-87: You can only publish results for projects in your assigned department.',
+        });
+      }
+      if (proj.resultsPublished) {
+        return res.status(409).json({ error: 'Final results for this project are already published and locked.' });
+      }
+      const projEvals = await db.select().from(evaluations).where(eq(evaluations.projectId, projectId));
+      if (projEvals.length === 0) {
+        return res.status(400).json({ error: 'Cannot publish results before at least one evaluation is recorded.' });
+      }
+
+      const now = new Date();
+      await db.transaction(async (tx) => {
+        await tx
+          .update(evaluations)
+          .set({ isPublished: true, publishedAt: now, publishedByUserId: req.authUser.id })
+          .where(eq(evaluations.projectId, projectId));
+        await tx
+          .update(projects)
+          .set({
+            resultsPublished: true,
+            resultsPublishedAt: now,
+            status: 'COMPLETED',
+            updatedAt: now,
+          })
+          .where(eq(projects.id, projectId));
+      });
+
+      const studentUserIds = await getProjectTeamStudentUserIds(projectId);
+      const advRows = await db
+        .select({ userId: advisors.userId })
+        .from(advisorAssignments)
+        .innerJoin(advisors, eq(advisorAssignments.advisorId, advisors.id))
+        .where(and(eq(advisorAssignments.projectId, projectId), eq(advisorAssignments.isActive, true)));
+
+      await notifyUsers({
+        userIds: [...new Set([...studentUserIds, ...advRows.map((a) => a.userId)])],
+        title: 'Final Project Results Published',
+        message: `Final evaluation results for ${proj.projectCode} have been officially published and locked (${proj.finalScore ?? '—'}/100, Grade ${proj.finalGrade ?? '—'}).`,
+        category: 'EVALUATION_SUBMITTED',
+        relatedEntityType: 'project',
+        relatedEntityId: projectId,
+      });
+
+      await recordAuditLog({
+        actor: req.authUser,
+        action: 'RESULTS_PUBLISHED_AND_LOCKED',
+        entityType: 'project',
+        entityId: projectId,
+        previousValue: proj.status,
+        newValue: `COMPLETED — Published ${proj.finalScore ?? '—'}/100 (${proj.finalGrade ?? '—'})`,
+      });
+
+      return res.json({
+        ok: true,
+        projectId,
+        resultsPublished: true,
+        finalScore: proj.finalScore,
+        finalGrade: proj.finalGrade,
+      });
+    } catch (error) {
+      console.error('Publish results failed:', error);
+      return res.status(500).json({ error: 'Unable to publish and lock final results.' });
     }
   }
 );
@@ -1478,230 +1790,277 @@ defenseAndAdminRoutes.delete('/notifications/:id', requireAuth, async (req, res)
   }
 });
 
-// ======================== REPORTS (9 TYPES + FILTERS) ========================
+// ======================== REPORTS (9 TYPES + FILTERS + CSV/PDF EXPORT — SRS FR-108) ========================
+async function generateReportRows(query, authUser) {
+  const reportType = String(query.type || 'PROJECT_PROGRESS');
+  const academicYear = String(query.academicYear || '');
+  const departmentId = query.departmentId
+    ? Number(query.departmentId)
+    : getHeadDepartmentScope(authUser);
+  const projectStatus = String(query.projectStatus || '');
+  const defenseStatus = String(query.defenseStatus || '');
+
+  const allDepts = await db.select().from(departments);
+  const deptMap = new Map(allDepts.map((d) => [d.id, d.name]));
+
+  if (reportType === 'STUDENT_REPORT') {
+    const rows = await db
+      .select({
+        studentNumber: students.studentNumber,
+        fullName: users.fullName,
+        email: users.email,
+        program: students.program,
+        academicYear: students.academicYear,
+        gpa: students.gpa,
+        departmentId: users.departmentId,
+      })
+      .from(students)
+      .innerJoin(users, eq(students.userId, users.id));
+
+    return {
+      reportType,
+      rows: rows
+        .filter((r) => (!academicYear || r.academicYear === academicYear) && (!departmentId || r.departmentId === departmentId))
+        .map((r) => ({
+          StudentID: r.studentNumber,
+          Name: r.fullName,
+          Email: r.email,
+          Department: r.departmentId ? deptMap.get(r.departmentId) : '—',
+          Program: r.program,
+          AcademicYear: r.academicYear,
+          GPA: r.gpa.toFixed(2),
+        })),
+    };
+  }
+
+  if (reportType === 'ADVISOR_WORKLOAD') {
+    const policy = await getPolicyMap();
+    const advRows = await db
+      .select({
+        id: advisors.id,
+        staffNumber: advisors.staffNumber,
+        fullName: users.fullName,
+        academicRank: advisors.academicRank,
+        teachingCreditHours: advisors.teachingCreditHours,
+        maxTeamCapacity: advisors.maxTeamCapacity,
+        departmentId: users.departmentId,
+      })
+      .from(advisors)
+      .innerJoin(users, eq(advisors.userId, users.id));
+    const assigns = await db.select().from(advisorAssignments).where(eq(advisorAssignments.isActive, true));
+
+    return {
+      reportType,
+      rows: advRows
+        .filter((a) => !departmentId || a.departmentId === departmentId)
+        .map((a) => {
+          const count = assigns.filter((x) => x.advisorId === a.id).length;
+          const w = calculateAdvisorWorkload(a.teachingCreditHours, count, a.maxTeamCapacity, {
+            creditHoursPerSupervisedTeam: Number(policy.workload_credit_hours_per_team || 1.5),
+            maxCombinedCreditHours: Number(policy.workload_max_combined_credits || 15),
+          });
+          return {
+            StaffNumber: a.staffNumber,
+            Advisor: a.fullName,
+            Department: a.departmentId ? deptMap.get(a.departmentId) : '—',
+            Rank: a.academicRank,
+            SupervisedTeams: count,
+            MaxCapacity: a.maxTeamCapacity,
+            TeachingCredits: a.teachingCreditHours,
+            TotalCredits: w.totalCreditHours,
+            Status: w.isOverloaded ? 'Overloaded' : 'Nominal',
+          };
+        }),
+    };
+  }
+
+  if (reportType === 'PLAGIARISM_REPORT') {
+    const rows = await db
+      .select({
+        projectCode: projects.projectCode,
+        projectTitle: projects.title,
+        departmentId: projects.departmentId,
+        academicYear: projects.academicYear,
+        documentLabel: plagiarismChecks.documentLabel,
+        checkDate: plagiarismChecks.checkDate,
+        similarityPercent: plagiarismChecks.similarityPercent,
+        status: plagiarismChecks.status,
+        entryMethod: plagiarismChecks.entryMethod,
+        reportReference: plagiarismChecks.reportReference,
+      })
+      .from(plagiarismChecks)
+      .innerJoin(projects, eq(plagiarismChecks.projectId, projects.id));
+
+    return {
+      reportType,
+      rows: rows
+        .filter((r) => (!academicYear || r.academicYear === academicYear) && (!departmentId || r.departmentId === departmentId))
+        .map((r) => ({
+          ProjectCode: r.projectCode,
+          Project: r.projectTitle,
+          Document: r.documentLabel,
+          CheckDate: r.checkDate,
+          SimilarityPct: `${r.similarityPercent}%`,
+          Status: r.status,
+          EntryMethod: r.entryMethod,
+          Reference: r.reportReference,
+        })),
+    };
+  }
+
+  if (reportType === 'DEFENSE_SCHEDULE') {
+    const rows = await db
+      .select({
+        projectCode: projects.projectCode,
+        projectTitle: projects.title,
+        departmentId: projects.departmentId,
+        academicYear: projects.academicYear,
+        defenseDate: defenses.defenseDate,
+        startTime: defenses.startTime,
+        endTime: defenses.endTime,
+        mode: defenses.mode,
+        roomId: defenses.roomId,
+        onlineMeetingLink: defenses.onlineMeetingLink,
+        status: defenses.status,
+      })
+      .from(defenses)
+      .innerJoin(projects, eq(defenses.projectId, projects.id));
+    const rooms = await db.select().from(defenseRooms);
+    const roomMap = new Map(rooms.map((rm) => [rm.id, `${rm.roomCode} (${rm.building})`]));
+
+    return {
+      reportType,
+      rows: rows
+        .filter(
+          (r) =>
+            (!academicYear || r.academicYear === academicYear) &&
+            (!departmentId || r.departmentId === departmentId) &&
+            (!defenseStatus || r.status === defenseStatus)
+        )
+        .map((r) => ({
+          ProjectCode: r.projectCode,
+          Project: r.projectTitle,
+          Date: r.defenseDate,
+          Time: `${r.startTime}–${r.endTime}`,
+          Mode: r.mode,
+          VenueOrLink: r.mode === 'IN_PERSON' ? (r.roomId ? roomMap.get(r.roomId) : 'TBA') : r.onlineMeetingLink || 'Online',
+          Status: r.status,
+        })),
+    };
+  }
+
+  if (reportType === 'PROPOSAL_STATUS') {
+    const rows = await db
+      .select({
+        projectCode: projects.projectCode,
+        academicYear: projects.academicYear,
+        departmentId: projects.departmentId,
+        versionNumber: proposals.versionNumber,
+        title: proposals.title,
+        status: proposals.status,
+        submittedAt: proposals.submittedAt,
+      })
+      .from(proposals)
+      .innerJoin(projects, eq(proposals.projectId, projects.id));
+
+    return {
+      reportType,
+      rows: rows
+        .filter((r) => (!academicYear || r.academicYear === academicYear) && (!departmentId || r.departmentId === departmentId))
+        .map((r) => ({
+          ProjectCode: r.projectCode,
+          Version: `v${r.versionNumber}`,
+          ProposedTitle: r.title,
+          Department: deptMap.get(r.departmentId) ?? '—',
+          Status: r.status,
+          SubmittedDate: r.submittedAt.toISOString().slice(0, 10),
+        })),
+    };
+  }
+
+  const projRows = await db
+    .select({
+      projectCode: projects.projectCode,
+      title: projects.title,
+      academicYear: projects.academicYear,
+      departmentId: projects.departmentId,
+      status: projects.status,
+      progressPercentage: projects.progressPercentage,
+      qualification: projects.defenseQualificationStatus,
+      finalScore: projects.finalScore,
+      finalGrade: projects.finalGrade,
+      resultsPublished: projects.resultsPublished,
+      teamCode: projectTeams.teamCode,
+      teamName: projectTeams.name,
+    })
+    .from(projects)
+    .innerJoin(projectTeams, eq(projects.teamId, projectTeams.id));
+
+  return {
+    reportType,
+    rows: projRows
+      .filter(
+        (r) =>
+          (!academicYear || r.academicYear === academicYear) &&
+          (!departmentId || r.departmentId === departmentId) &&
+          (!projectStatus || r.status === projectStatus)
+      )
+      .map((r) => ({
+        ProjectCode: r.projectCode,
+        Team: `${r.teamCode} (${r.teamName})`,
+        ProjectTitle: r.title,
+        Department: deptMap.get(r.departmentId) ?? '—',
+        Status: r.status,
+        Progress: `${r.progressPercentage}%`,
+        DefenseQualification: r.qualification,
+        FinalResult: r.finalScore != null ? `${r.finalScore} (${r.finalGrade})${r.resultsPublished ? ' [Locked]' : ''}` : 'Pending',
+      })),
+  };
+}
+
 defenseAndAdminRoutes.get(
   '/reports',
   requireAuth,
   requireRole('DEPARTMENT_HEAD'),
   async (req, res) => {
     try {
-      const reportType = String(req.query.type || 'PROJECT_PROGRESS');
-      const academicYear = String(req.query.academicYear || '');
-      const departmentId = req.query.departmentId ? Number(req.query.departmentId) : null;
-      const projectStatus = String(req.query.projectStatus || '');
-      const defenseStatus = String(req.query.defenseStatus || '');
-
-      const allDepts = await db.select().from(departments);
-      const deptMap = new Map(allDepts.map((d) => [d.id, d.name]));
-
-      if (reportType === 'STUDENT_REPORT') {
-        const rows = await db
-          .select({
-            studentNumber: students.studentNumber,
-            fullName: users.fullName,
-            email: users.email,
-            program: students.program,
-            academicYear: students.academicYear,
-            gpa: students.gpa,
-            departmentId: users.departmentId,
-          })
-          .from(students)
-          .innerJoin(users, eq(students.userId, users.id));
-
-        const filtered = rows
-          .filter((r) => (!academicYear || r.academicYear === academicYear) && (!departmentId || r.departmentId === departmentId))
-          .map((r) => ({
-            StudentID: r.studentNumber,
-            Name: r.fullName,
-            Email: r.email,
-            Department: r.departmentId ? deptMap.get(r.departmentId) : '—',
-            Program: r.program,
-            AcademicYear: r.academicYear,
-            GPA: r.gpa.toFixed(2),
-          }));
-        return res.json({ reportType, rows: filtered });
-      }
-
-      if (reportType === 'ADVISOR_WORKLOAD') {
-        const policy = await getPolicyMap();
-        const advRows = await db
-          .select({
-            id: advisors.id,
-            staffNumber: advisors.staffNumber,
-            fullName: users.fullName,
-            academicRank: advisors.academicRank,
-            teachingCreditHours: advisors.teachingCreditHours,
-            maxTeamCapacity: advisors.maxTeamCapacity,
-            departmentId: users.departmentId,
-          })
-          .from(advisors)
-          .innerJoin(users, eq(advisors.userId, users.id));
-
-        const assigns = await db
-          .select()
-          .from(advisorAssignments)
-          .where(eq(advisorAssignments.isActive, true));
-
-        const filtered = advRows
-          .filter((a) => !departmentId || a.departmentId === departmentId)
-          .map((a) => {
-            const count = assigns.filter((x) => x.advisorId === a.id).length;
-            const w = calculateAdvisorWorkload(a.teachingCreditHours, count, a.maxTeamCapacity, {
-              creditHoursPerSupervisedTeam: Number(policy.workload_credit_hours_per_team || 1.5),
-              maxCombinedCreditHours: Number(policy.workload_max_combined_credits || 15),
-            });
-            return {
-              StaffNumber: a.staffNumber,
-              Advisor: a.fullName,
-              Department: a.departmentId ? deptMap.get(a.departmentId) : '—',
-              Rank: a.academicRank,
-              SupervisedTeams: count,
-              MaxCapacity: a.maxTeamCapacity,
-              TeachingCredits: a.teachingCreditHours,
-              TotalCredits: w.totalCreditHours,
-              Status: w.isOverloaded ? 'Overloaded' : 'Nominal',
-            };
-          });
-        return res.json({ reportType, rows: filtered });
-      }
-
-      if (reportType === 'PLAGIARISM_REPORT') {
-        const rows = await db
-          .select({
-            projectCode: projects.projectCode,
-            projectTitle: projects.title,
-            departmentId: projects.departmentId,
-            academicYear: projects.academicYear,
-            documentLabel: plagiarismChecks.documentLabel,
-            checkDate: plagiarismChecks.checkDate,
-            similarityPercent: plagiarismChecks.similarityPercent,
-            status: plagiarismChecks.status,
-            reportReference: plagiarismChecks.reportReference,
-          })
-          .from(plagiarismChecks)
-          .innerJoin(projects, eq(plagiarismChecks.projectId, projects.id));
-
-        const filtered = rows
-          .filter((r) => (!academicYear || r.academicYear === academicYear) && (!departmentId || r.departmentId === departmentId))
-          .map((r) => ({
-            ProjectCode: r.projectCode,
-            Project: r.projectTitle,
-            Document: r.documentLabel,
-            CheckDate: r.checkDate,
-            SimilarityPct: `${r.similarityPercent}%`,
-            Status: r.status,
-            Reference: r.reportReference,
-          }));
-        return res.json({ reportType, rows: filtered });
-      }
-
-      if (reportType === 'DEFENSE_SCHEDULE') {
-        const rows = await db
-          .select({
-            projectCode: projects.projectCode,
-            projectTitle: projects.title,
-            departmentId: projects.departmentId,
-            academicYear: projects.academicYear,
-            defenseDate: defenses.defenseDate,
-            startTime: defenses.startTime,
-            endTime: defenses.endTime,
-            mode: defenses.mode,
-            roomId: defenses.roomId,
-            onlineMeetingLink: defenses.onlineMeetingLink,
-            status: defenses.status,
-          })
-          .from(defenses)
-          .innerJoin(projects, eq(defenses.projectId, projects.id));
-
-        const rooms = await db.select().from(defenseRooms);
-        const roomMap = new Map(rooms.map((rm) => [rm.id, `${rm.roomCode} (${rm.building})`]));
-
-        const filtered = rows
-          .filter(
-            (r) =>
-              (!academicYear || r.academicYear === academicYear) &&
-              (!departmentId || r.departmentId === departmentId) &&
-              (!defenseStatus || r.status === defenseStatus)
-          )
-          .map((r) => ({
-            ProjectCode: r.projectCode,
-            Project: r.projectTitle,
-            Date: r.defenseDate,
-            Time: `${r.startTime}–${r.endTime}`,
-            Mode: r.mode,
-            VenueOrLink: r.mode === 'IN_PERSON' ? (r.roomId ? roomMap.get(r.roomId) : 'TBA') : r.onlineMeetingLink || 'Online',
-            Status: r.status,
-          }));
-        return res.json({ reportType, rows: filtered });
-      }
-
-      if (reportType === 'PROPOSAL_STATUS') {
-        const rows = await db
-          .select({
-            projectCode: projects.projectCode,
-            academicYear: projects.academicYear,
-            departmentId: projects.departmentId,
-            versionNumber: proposals.versionNumber,
-            title: proposals.title,
-            status: proposals.status,
-            submittedAt: proposals.submittedAt,
-          })
-          .from(proposals)
-          .innerJoin(projects, eq(proposals.projectId, projects.id));
-
-        const filtered = rows
-          .filter((r) => (!academicYear || r.academicYear === academicYear) && (!departmentId || r.departmentId === departmentId))
-          .map((r) => ({
-            ProjectCode: r.projectCode,
-            Version: `v${r.versionNumber}`,
-            ProposedTitle: r.title,
-            Department: deptMap.get(r.departmentId) ?? '—',
-            Status: r.status,
-            SubmittedDate: r.submittedAt.toISOString().slice(0, 10),
-          }));
-        return res.json({ reportType, rows: filtered });
-      }
-
-      // Default covers PROJECT_TEAM, PROJECT_PROGRESS, DEFENSE_RESULTS, PROJECT_COMPLETION
-      const projRows = await db
-        .select({
-          projectCode: projects.projectCode,
-          title: projects.title,
-          academicYear: projects.academicYear,
-          departmentId: projects.departmentId,
-          status: projects.status,
-          progressPercentage: projects.progressPercentage,
-          qualification: projects.defenseQualificationStatus,
-          finalScore: projects.finalScore,
-          finalGrade: projects.finalGrade,
-          teamCode: projectTeams.teamCode,
-          teamName: projectTeams.name,
-        })
-        .from(projects)
-        .innerJoin(projectTeams, eq(projects.teamId, projectTeams.id));
-
-      const filtered = projRows
-        .filter(
-          (r) =>
-            (!academicYear || r.academicYear === academicYear) &&
-            (!departmentId || r.departmentId === departmentId) &&
-            (!projectStatus || r.status === projectStatus)
-        )
-        .map((r) => ({
-          ProjectCode: r.projectCode,
-          Team: `${r.teamCode} (${r.teamName})`,
-          ProjectTitle: r.title,
-          Department: deptMap.get(r.departmentId) ?? '—',
-          Status: r.status,
-          Progress: `${r.progressPercentage}%`,
-          DefenseQualification: r.qualification,
-          FinalResult: r.finalScore != null ? `${r.finalScore} (${r.finalGrade})` : 'Pending',
-        }));
-
-      return res.json({ reportType, rows: filtered });
+      const result = await generateReportRows(req.query, req.authUser);
+      return res.json(result);
     } catch (error) {
       console.error('Report generation failed:', error);
       return res.status(500).json({ error: 'Unable to generate report.' });
+    }
+  }
+);
+
+defenseAndAdminRoutes.get(
+  '/reports/export',
+  requireAuth,
+  requireRole('DEPARTMENT_HEAD'),
+  async (req, res) => {
+    try {
+      const format = String(req.query.format || 'csv').toLowerCase();
+      const { reportType, rows } = await generateReportRows(req.query, req.authUser);
+      const safeName = reportType.toLowerCase().replace(/[^a-z0-9_]+/g, '_');
+
+      if (format === 'pdf') {
+        const pdfBuffer = buildPdfReport({
+          title: `DBU ProjectFlow — ${reportType.replace(/_/g, ' ')}`,
+          subtitle: `Academic Year: ${req.query.academicYear || 'All'} | Records: ${rows.length}`,
+          rows,
+        });
+        res.setHeader('Content-Type', 'application/pdf');
+        res.setHeader('Content-Disposition', `attachment; filename="${safeName}.pdf"`);
+        return res.send(pdfBuffer);
+      }
+
+      const csvText = buildCsvReport(rows);
+      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+      res.setHeader('Content-Disposition', `attachment; filename="${safeName}.csv"`);
+      return res.send(csvText);
+    } catch (error) {
+      console.error('Report export failed:', error);
+      return res.status(500).json({ error: 'Unable to export report.' });
     }
   }
 );

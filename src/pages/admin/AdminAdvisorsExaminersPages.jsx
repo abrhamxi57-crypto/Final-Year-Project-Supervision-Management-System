@@ -358,14 +358,16 @@ export function AdminAdvisorAssignmentsPage() {
         apiClient.get('/projects'),
         apiClient.get('/advisors/workload'),
       ]);
-      setProjects(pRes.data.projects);
+      const sortedProjects = [...pRes.data.projects].sort(
+        (a, b) => Number(Boolean(a.advisor)) - Number(Boolean(b.advisor))
+      );
+      setProjects(sortedProjects);
       setAdvisors(aRes.data.advisors);
       if (aRes.data.workloadFormulaConfig) {
         setWorkloadCfg(aRes.data.workloadFormulaConfig);
       }
-      if (pRes.data.projects.length > 0 && !projectId) {
-        const unassigned = pRes.data.projects.find((p) => !p.advisor) ?? pRes.data.projects[0];
-        setProjectId(String(unassigned.id));
+      if (sortedProjects.length > 0 && !projectId) {
+        setProjectId(String(sortedProjects[0].id));
       }
       if (aRes.data.advisors.length > 0 && !advisorId) {
         setAdvisorId(String(aRes.data.advisors[0].id));
@@ -547,8 +549,11 @@ export function AdminAdvisorAssignmentsPage() {
         </form>
 
         <div className="lg:col-span-7 card-surface overflow-hidden">
-          <div className="px-6 py-4 border-b border-slate-200/90 dark:border-slate-800 text-sm font-bold text-[#0a2540] dark:text-white">
-            Current Project-Advisor Roster
+          <div className="px-6 py-4 border-b border-slate-200/90 dark:border-slate-800 flex items-center justify-between gap-2 text-sm font-bold text-[#0a2540] dark:text-white">
+            <span>Current Project-Advisor Roster</span>
+            <span className="px-2.5 py-0.5 rounded-full bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 text-xs font-mono-tabular">
+              {projects.filter((p) => !p.advisor).length} unassigned
+            </span>
           </div>
           {loading ? (
             <LoadingRows rows={4} />

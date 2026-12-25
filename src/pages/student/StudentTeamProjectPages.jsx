@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Lock, Plus, UserPlus, Users } from 'lucide-react';
+import { ArrowRightLeft, Check, Crown, Lock, MailPlus, Plus, UserPlus, Users, X } from 'lucide-react';
 import { useAuth } from '../../context/AuthContext';
 import { apiClient, extractApiError } from '../../services/apiClient';
 import {
@@ -19,6 +19,8 @@ export function StudentTeamPage() {
   const [team, setTeam] = useState(null);
   const [availableStudents, setAvailableStudents] = useState([]);
   const [joinableTeams, setJoinableTeams] = useState([]);
+  const [incomingInvites, setIncomingInvites] = useState([]);
+  const [outgoingInvites, setOutgoingInvites] = useState([]);
   const [departments, setDepartments] = useState([]);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
@@ -31,13 +33,51 @@ export function StudentTeamPage() {
   const [submitting, setSubmitting] = useState(false);
   const [joiningTeamId, setJoiningTeamId] = useState(null);
 
+  const [transferOpen, setTransferOpen] = useState(false);
+  const [nextLeaderId, setNextLeaderId] = useState('');
+  const [transferReason, setTransferReason] = useState('');
+  const [transferError, setTransferError] = useState(null);
+  const [transferring, setTransferring] = useState(false);
+
+  const [inviteOpen, setInviteOpen] = useState(false);
+  const [inviteStudentId, setInviteStudentId] = useState('');
+  const [inviteMessage, setInviteMessage] = useState('');
+  const [inviteError, setInviteError] = useState(null);
+  const [inviting, setInviting] = useState(false);
+  const [respondingInviteId, setRespondingInviteId] = useState(null);
+  const [cancellingInviteId, setCancellingInviteId] = useState(null);
+  const [submittingApproval, setSubmittingApproval] = useState(false);
+
+  const handleSubmitTeamForApproval = async () => {
+    if (!team) return;
+    setSubmittingApproval(true);
+    setBanner(null);
+    try {
+      await apiClient.post(`/teams/${team.id}/submit-approval`);
+      setBanner({
+        kind: 'success',
+        text: 'Team submitted to the Department Head for approval (SRS FR-93).',
+      });
+      await load();
+    } catch (err) {
+      setBanner({ kind: 'error', text: extractApiError(err) });
+    } finally {
+      setSubmittingApproval(false);
+    }
+  };
+
   const load = async () => {
     try {
       setLoading(true);
       setError(null);
-      const teamRes = await apiClient.get('/teams');
+      const [teamRes, invRes] = await Promise.all([
+        apiClient.get('/teams'),
+        apiClient.get('/team-invitations'),
+      ]);
       const myTeam = teamRes.data.teams[0] ?? null;
       setTeam(myTeam);
+      setIncomingInvites(invRes.data.incoming ?? []);
+      setOutgoingInvites(invRes.data.outgoing ?? []);
 
       if (!myTeam) {
         const [availRes, joinRes, deptRes] = await Promise.all([
@@ -55,6 +95,11 @@ export function StudentTeamPage() {
             : null;
           setDepartmentId(String(ownDept?.id ?? deptRes.data.departments[0].id));
         }
+      } else if (myTeam.memberCount < 4) {
+        const availRes = await apiClient.get('/students/available');
+        setAvailableStudents(availRes.data.students);
+      } else {
+        setAvailableStudents([]);
       }
     } catch (err) {
       setError(extractApiError(err));
@@ -122,6 +167,105 @@ export function StudentTeamPage() {
     }
   };
 
+  const openTransferModal = () => {
+    const candidates = (team?.members ?? []).filter((m) => m.studentId !== user?.studentId);
+    setTransferError(null);
+    setTransferReason('');
+    setNextLeaderId(String(candidates[0]?.studentId ?? ''));
+    setTransferOpen(true);
+  };
+
+  const handleTransferLeadership = async (e) => {
+    e.preventDefault();
+    if (!team || !nextLeaderId) return;
+    setTransferring(true);
+    setTransferError(null);
+    try {
+      const res = await apiClient.post(`/teams/${team.id}/transfer-leadership`, {
+        newLeaderStudentId: Number(nextLeaderId),
+        reason: transferReason.trim() || undefined,
+      });
+      setTransferOpen(false);
+      setTransferReason('');
+      setBanner({
+        kind: 'success',
+        text: res.data.message || 'Team leadership transferred successfully.',
+      });
+      await load();
+    } catch (err) {
+      setTransferError(extractApiError(err));
+    } finally {
+      setTransferring(false);
+    }
+  };
+
+  const pendingOutgoingIds = new Set(
+    outgoingInvites.filter((i) => i.status === 'PENDING').map((i) => i.invitedStudentId)
+  );
+  const invitableStudents = availableStudents.filter((s) => !pendingOutgoingIds.has(s.id));
+
+  const openInviteModal = () => {
+    setInviteError(null);
+    setInviteMessage('');
+    setInviteStudentId(String(invitableStudents[0]?.id ?? ''));
+    setInviteOpen(true);
+  };
+
+  const handleSendInvite = async (e) => {
+    e.preventDefault();
+    if (!team || !inviteStudentId) return;
+    setInviting(true);
+    setInviteError(null);
+    try {
+      await apiClient.post(`/teams/${team.id}/invitations`, {
+        studentId: Number(inviteStudentId),
+        message: inviteMessage.trim() || undefined,
+      });
+      setInviteOpen(false);
+      setInviteMessage('');
+      setBanner({ kind: 'success', text: 'Team invitation sent. The student has been notified.' });
+      await load();
+    } catch (err) {
+      setInviteError(extractApiError(err));
+    } finally {
+      setInviting(false);
+    }
+  };
+
+  const handleRespondInvite = async (inviteId, decision) => {
+    setRespondingInviteId(inviteId);
+    setBanner(null);
+    try {
+      const res = await apiClient.post(`/team-invitations/${inviteId}/respond`, { decision });
+      if (decision === 'APPROVE') {
+        await refreshProfile().catch(() => {});
+      }
+      setBanner({
+        kind: 'success',
+        text: res.data.message || (decision === 'APPROVE' ? 'Invitation approved.' : 'Invitation declined.'),
+      });
+      await load();
+    } catch (err) {
+      setBanner({ kind: 'error', text: extractApiError(err) });
+    } finally {
+      setRespondingInviteId(null);
+    }
+  };
+
+  const handleCancelInvite = async (inviteId) => {
+    setCancellingInviteId(inviteId);
+    setBanner(null);
+    try {
+      await apiClient.delete(`/team-invitations/${inviteId}`);
+      setBanner({ kind: 'success', text: 'Invitation cancelled.' });
+      await load();
+    } catch (err) {
+      setBanner({ kind: 'error', text: extractApiError(err) });
+    } finally {
+      setCancellingInviteId(null);
+    }
+  };
+
   if (loading) return <LoadingRows rows={4} />;
   if (error) return <AlertBanner kind="error" message={error} />;
   if (!team) {
@@ -136,6 +280,83 @@ export function StudentTeamPage() {
 
         {banner && (
           <AlertBanner kind={banner.kind} message={banner.text} onDismiss={() => setBanner(null)} />
+        )}
+
+        {incomingInvites.length > 0 && (
+          <div className="card-surface p-6 space-y-4">
+            <div className="flex items-center justify-between gap-2">
+              <div>
+                <h2 className="text-base font-bold text-[#0a2540] dark:text-white">
+                  Team Invitations
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                  Approve an invitation to join the team immediately, or decline it.
+                </p>
+              </div>
+              <span className="px-2.5 py-0.5 rounded-full bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 text-xs font-mono-tabular font-semibold">
+                {incomingInvites.filter((i) => i.status === 'PENDING').length} pending
+              </span>
+            </div>
+
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-4">
+              {incomingInvites.map((inv) => (
+                <div
+                  key={inv.id}
+                  className="rounded-xl border border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/50 p-4 space-y-3"
+                >
+                  <div className="flex items-start justify-between gap-2">
+                    <div className="min-w-0">
+                      <div className="text-xs font-mono-tabular font-semibold text-[#0b639c] dark:text-[#38bdf8]">
+                        {inv.teamCode} · {inv.departmentName}
+                      </div>
+                      <div className="text-sm font-bold text-[#0a2540] dark:text-white truncate">
+                        {inv.teamName}
+                      </div>
+                      <div className="text-[11px] text-slate-500 dark:text-slate-400 mt-0.5">
+                        Invited by {inv.invitedByName} · {inv.memberCount} / 4 seats filled
+                      </div>
+                    </div>
+                    <StatusLabel status={inv.status} />
+                  </div>
+
+                  {inv.projectTitle && (
+                    <p className="text-xs text-slate-600 dark:text-slate-300 line-clamp-2">
+                      {inv.projectTitle}
+                    </p>
+                  )}
+
+                  {inv.message && (
+                    <p className="text-xs italic text-slate-500 dark:text-slate-400 bg-white/80 dark:bg-slate-800/60 rounded-lg px-3 py-2 border border-slate-200/60 dark:border-slate-700/60">
+                      &ldquo;{inv.message}&rdquo;
+                    </p>
+                  )}
+
+                  {inv.status === 'PENDING' && (
+                    <div className="flex items-center gap-2 pt-1">
+                      <button
+                        type="button"
+                        disabled={respondingInviteId === inv.id}
+                        onClick={() => handleRespondInvite(inv.id, 'APPROVE')}
+                        className="btn-primary flex-1 py-2 text-xs"
+                      >
+                        <Check className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>{respondingInviteId === inv.id ? 'Saving...' : 'Approve & Join'}</span>
+                      </button>
+                      <button
+                        type="button"
+                        disabled={respondingInviteId === inv.id}
+                        onClick={() => handleRespondInvite(inv.id, 'DECLINE')}
+                        className="btn-secondary py-2 px-3.5 text-xs"
+                      >
+                        <X className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>Decline</span>
+                      </button>
+                    </div>
+                  )}
+                </div>
+              ))}
+            </div>
+          </div>
         )}
 
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-6">
@@ -332,13 +553,66 @@ export function StudentTeamPage() {
     );
   }
 
+  const myMembership = team.members.find((m) => m.studentId === user?.studentId);
+  const isTeamLead = myMembership?.roleInTeam === 'Team Lead';
+  const eligibleTeammates = team.members.filter((m) => m.studentId !== user?.studentId);
+
   return (
     <div className="space-y-6">
       <PageHeader
         eyebrow="Project Team"
         title={`My Team — ${team.name}`}
-        subtitle={`${team.teamCode} · ${team.departmentName} · Academic Year ${team.academicYear} · ${team.memberCount} Students (BR-01 compliant)`}
+        subtitle={`${team.teamCode} · ${team.departmentName} · Academic Year ${team.academicYear} · ${team.memberCount} Students (BR-01 compliant) · Status: ${(team.status || 'FORMING').replace(/_/g, ' ')}`}
+        action={
+          <div className="flex flex-wrap items-center gap-2">
+            {isTeamLead &&
+              team.memberCount >= 3 &&
+              team.memberCount <= 4 &&
+              !['PENDING_APPROVAL', 'APPROVED'].includes(team.status) && (
+                <button
+                  type="button"
+                  disabled={submittingApproval}
+                  onClick={handleSubmitTeamForApproval}
+                  className="btn-primary text-xs sm:text-sm"
+                >
+                  <Check className="w-4 h-4" aria-hidden="true" />
+                  <span>{submittingApproval ? 'Submitting...' : 'Submit for Approval'}</span>
+                </button>
+              )}
+            {isTeamLead && team.memberCount < 4 && (
+              <button
+                type="button"
+                onClick={openInviteModal}
+                className="btn-primary text-xs sm:text-sm"
+              >
+                <MailPlus className="w-4 h-4" aria-hidden="true" />
+                <span>Invite Student</span>
+              </button>
+            )}
+            {isTeamLead && eligibleTeammates.length > 0 && (
+              <button
+                type="button"
+                onClick={openTransferModal}
+                className="btn-secondary text-xs sm:text-sm"
+              >
+                <ArrowRightLeft className="w-4 h-4" aria-hidden="true" />
+                <span>Transfer Leadership</span>
+              </button>
+            )}
+          </div>
+        }
       />
+
+      {banner && (
+        <AlertBanner kind={banner.kind} message={banner.text} onDismiss={() => setBanner(null)} />
+      )}
+
+      {team.approvalComments && (
+        <AlertBanner
+          kind={team.status === 'REJECTED' ? 'error' : 'success'}
+          message={`Department Head note (${team.status}): ${team.approvalComments}`}
+        />
+      )}
 
       <div className="card-surface overflow-x-auto">
         <table className="w-full text-left text-sm">
@@ -352,38 +626,231 @@ export function StudentTeamPage() {
             </tr>
           </thead>
           <tbody className="divide-y divide-slate-200/80 dark:divide-slate-800">
-            {team.members.map((m) => (
-              <tr
-                key={m.studentId}
-                className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors"
-              >
-                <td className="py-3.5 px-5 font-mono-tabular text-xs font-semibold text-slate-800 dark:text-slate-200">
-                  {m.studentNumber}
-                </td>
-                <td className="py-3.5 px-5">
-                  <div className="flex items-center gap-2.5">
-                    <UserAvatar name={m.fullName} src={m.avatarUrl} size="sm" tone="blue" />
-                    <span className="font-semibold text-[#0a2540] dark:text-white">
-                      {m.fullName}
+            {team.members.map((m) => {
+              const isLead = m.roleInTeam === 'Team Lead';
+              return (
+                <tr
+                  key={m.studentId}
+                  className="hover:bg-slate-50/80 dark:hover:bg-slate-800/40 transition-colors"
+                >
+                  <td className="py-3.5 px-5 font-mono-tabular text-xs font-semibold text-slate-800 dark:text-slate-200">
+                    {m.studentNumber}
+                  </td>
+                  <td className="py-3.5 px-5">
+                    <div className="flex items-center gap-2.5">
+                      <UserAvatar name={m.fullName} src={m.avatarUrl} size="sm" tone="blue" />
+                      <span className="font-semibold text-[#0a2540] dark:text-white">
+                        {m.fullName}
+                      </span>
+                    </div>
+                  </td>
+                  <td className="py-3.5 px-5 font-mono-tabular text-xs text-slate-600 dark:text-slate-400">
+                    {m.email}
+                  </td>
+                  <td className="py-3.5 px-5">
+                    <span
+                      className={`inline-flex items-center gap-1.5 px-2.5 py-0.5 rounded-full text-xs font-semibold ${
+                        isLead
+                          ? 'bg-[#fef2f2] dark:bg-[#ea5853]/18 text-[#c93c37] dark:text-[#ff9c98] ring-1 ring-inset ring-[#ea5853]/25'
+                          : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
+                      }`}
+                    >
+                      {isLead && <Crown className="w-3 h-3 shrink-0" aria-hidden="true" />}
+                      <span>{m.roleInTeam}</span>
                     </span>
-                  </div>
-                </td>
-                <td className="py-3.5 px-5 font-mono-tabular text-xs text-slate-600 dark:text-slate-400">
-                  {m.email}
-                </td>
-                <td className="py-3.5 px-5">
-                  <span className="px-2.5 py-0.5 rounded-full bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300 text-xs font-medium">
-                    {m.roleInTeam}
-                  </span>
-                </td>
-                <td className="py-3.5 px-5 text-slate-600 dark:text-slate-300">
-                  {m.program ?? 'Undergraduate Final-Year Project'}
-                </td>
-              </tr>
-            ))}
+                  </td>
+                  <td className="py-3.5 px-5 text-slate-600 dark:text-slate-300">
+                    {m.program ?? 'Undergraduate Final-Year Project'}
+                  </td>
+                </tr>
+              );
+            })}
           </tbody>
         </table>
       </div>
+
+      <Modal
+        open={transferOpen}
+        title="Transfer Team Leadership"
+        subtitle={`Hand over Team Lead role for ${team.name} to another member. You will become a regular Member immediately.`}
+        onClose={() => setTransferOpen(false)}
+      >
+        <form onSubmit={handleTransferLeadership} className="space-y-4">
+          {transferError && <AlertBanner kind="error" message={transferError} />}
+
+          <div>
+            <label
+              htmlFor="new-team-lead"
+              className="block text-sm font-medium text-slate-700 dark:text-slate-300"
+            >
+              Select New Team Lead
+            </label>
+            <select
+              id="new-team-lead"
+              required
+              value={nextLeaderId}
+              onChange={(e) => setNextLeaderId(e.target.value)}
+              className="input-field mt-1"
+            >
+              {eligibleTeammates.map((m) => (
+                <option key={m.studentId} value={m.studentId}>
+                  {m.fullName} ({m.studentNumber})
+                </option>
+              ))}
+            </select>
+          </div>
+
+          <div>
+            <label
+              htmlFor="transfer-reason"
+              className="block text-sm font-medium text-slate-700 dark:text-slate-300"
+            >
+              Reason (Optional)
+            </label>
+            <input
+              id="transfer-reason"
+              type="text"
+              maxLength={300}
+              value={transferReason}
+              onChange={(e) => setTransferReason(e.target.value)}
+              placeholder="e.g., Rotating coordination responsibilities for Semester 2"
+              className="input-field mt-1"
+            />
+          </div>
+
+          <div className="flex justify-end gap-2.5 pt-2">
+            <button type="button" onClick={() => setTransferOpen(false)} className="btn-secondary">
+              Cancel
+            </button>
+            <button type="submit" disabled={transferring || !nextLeaderId} className="btn-primary">
+              {transferring ? 'Transferring...' : 'Confirm Leadership Transfer'}
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      {outgoingInvites.length > 0 && (
+        <div className="card-surface p-6 space-y-4">
+          <div className="flex items-center justify-between gap-2">
+            <h2 className="text-sm font-bold uppercase tracking-wider text-[var(--text-ink)]">
+              Outgoing Team Invitations
+            </h2>
+            <span className="text-xs font-mono-tabular text-[var(--text-secondary)]">
+              {team.memberCount} / 4 seats filled
+            </span>
+          </div>
+          <div className="divide-y divide-[var(--border-hairline)]">
+            {outgoingInvites.map((inv) => (
+              <div
+                key={inv.id}
+                className="py-3 first:pt-0 last:pb-0 flex flex-wrap items-center justify-between gap-3"
+              >
+                <div className="flex items-center gap-3 min-w-0">
+                  <UserAvatar
+                    name={inv.invitedStudentName}
+                    src={inv.invitedStudentAvatarUrl}
+                    size="sm"
+                    tone="blue"
+                  />
+                  <div className="min-w-0">
+                    <div className="text-xs font-semibold text-[var(--text-ink)] truncate">
+                      {inv.invitedStudentName}{' '}
+                      <span className="font-mono-tabular font-normal text-[var(--text-secondary)]">
+                        ({inv.invitedStudentNumber})
+                      </span>
+                    </div>
+                    <div className="text-[11px] text-[var(--text-secondary)] truncate">
+                      {inv.message || `Sent ${formatDate(inv.createdAt)}`}
+                    </div>
+                  </div>
+                </div>
+                <div className="flex items-center gap-2 shrink-0">
+                  <StatusLabel status={inv.status} />
+                  {isTeamLead && inv.status === 'PENDING' && (
+                    <button
+                      type="button"
+                      disabled={cancellingInviteId === inv.id}
+                      onClick={() => handleCancelInvite(inv.id)}
+                      className="btn-secondary py-1 px-2.5 text-[11px]"
+                    >
+                      {cancellingInviteId === inv.id ? 'Cancelling...' : 'Cancel'}
+                    </button>
+                  )}
+                </div>
+              </div>
+            ))}
+          </div>
+        </div>
+      )}
+
+      <Modal
+        open={inviteOpen}
+        title="Invite Unassigned Student"
+        subtitle={`Invite a School of Computing classmate to fill seat ${team.memberCount + 1} of 4 (BR-01).`}
+        onClose={() => setInviteOpen(false)}
+      >
+        <form onSubmit={handleSendInvite} className="space-y-4">
+          {inviteError && <AlertBanner kind="error" message={inviteError} />}
+
+          {invitableStudents.length === 0 ? (
+            <p className="text-xs text-[var(--text-secondary)]">
+              No additional unassigned students are available to invite right now.
+            </p>
+          ) : (
+            <>
+              <div>
+                <label
+                  htmlFor="invite-stu"
+                  className="block text-sm font-medium text-slate-700 dark:text-slate-300"
+                >
+                  Select Student
+                </label>
+                <select
+                  id="invite-stu"
+                  required
+                  value={inviteStudentId}
+                  onChange={(e) => setInviteStudentId(e.target.value)}
+                  className="input-field mt-1"
+                >
+                  {invitableStudents.map((s) => (
+                    <option key={s.id} value={s.id}>
+                      {s.fullName} ({s.studentNumber} · {s.departmentCode})
+                    </option>
+                  ))}
+                </select>
+              </div>
+              <div>
+                <label
+                  htmlFor="invite-msg"
+                  className="block text-sm font-medium text-slate-700 dark:text-slate-300"
+                >
+                  Message (Optional)
+                </label>
+                <input
+                  id="invite-msg"
+                  type="text"
+                  maxLength={300}
+                  value={inviteMessage}
+                  onChange={(e) => setInviteMessage(e.target.value)}
+                  placeholder="e.g., Join us — we need a frontend lead for our FYP!"
+                  className="input-field mt-1"
+                />
+              </div>
+            </>
+          )}
+
+          <div className="flex justify-end gap-2.5 pt-2">
+            <button type="button" onClick={() => setInviteOpen(false)} className="btn-secondary">
+              Cancel
+            </button>
+            {invitableStudents.length > 0 && (
+              <button type="submit" disabled={inviting || !inviteStudentId} className="btn-primary">
+                {inviting ? 'Sending...' : 'Send Invitation'}
+              </button>
+            )}
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 }

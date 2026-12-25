@@ -17,6 +17,7 @@ export const departments = pgTable('departments', {
   code: text('code').notNull().unique(),
   name: text('name').notNull(),
   faculty: text('faculty').notNull(),
+  formationDeadline: text('formation_deadline'), // YYYY-MM-DD (SRS FR-92)
   createdAt: timestamp('created_at').defaultNow().notNull(),
 });
 
@@ -35,6 +36,7 @@ export const users = pgTable('users', {
   avatarStorageKey: text('avatar_storage_key'),
   emailVerified: boolean('email_verified').notNull().default(false),
   isActive: boolean('is_active').notNull().default(true),
+  accountStatus: text('account_status').notNull().default('ACTIVE'), // ACTIVE | INACTIVE (SRS FR-84)
   createdAt: timestamp('created_at').defaultNow().notNull(),
 });
 
@@ -101,6 +103,8 @@ export const students = pgTable('students', {
   academicYear: text('academic_year').notNull(),
   program: text('program').notNull(),
   gpa: real('gpa').notNull().default(3.2),
+  academicStatus: text('academic_status').notNull().default('ELIGIBLE'), // ELIGIBLE | INELIGIBLE (SRS FR-81, FR-85)
+  isFinalYearEligible: boolean('is_final_year_eligible').notNull().default(true),
   createdAt: timestamp('created_at').defaultNow().notNull(),
 });
 
@@ -142,7 +146,10 @@ export const projectTeams = pgTable('project_teams', {
   departmentId: integer('department_id')
     .references(() => departments.id)
     .notNull(),
-  status: text('status').notNull().default('ACTIVE'),
+  status: text('status').notNull().default('ACTIVE'), // FORMING | PENDING_APPROVAL | APPROVED | REJECTED | ACTIVE (SRS FR-93)
+  approvalComments: text('approval_comments'),
+  approvedByUserId: integer('approved_by_user_id').references(() => users.id),
+  approvedAt: timestamp('approved_at'),
   createdAt: timestamp('created_at').defaultNow().notNull(),
 });
 
@@ -159,6 +166,31 @@ export const teamMembers = pgTable('team_members', {
   roleInTeam: text('role_in_team').notNull().default('Member'),
   joinedAt: timestamp('joined_at').defaultNow().notNull(),
 });
+
+// 7b. Team Invitations (lead invites unassigned classmates; invitee approves or declines)
+export const teamInvitations = pgTable(
+  'team_invitations',
+  {
+    id: serial('id').primaryKey(),
+    teamId: integer('team_id')
+      .references(() => projectTeams.id)
+      .notNull(),
+    invitedStudentId: integer('invited_student_id')
+      .references(() => students.id)
+      .notNull(),
+    invitedByUserId: integer('invited_by_user_id')
+      .references(() => users.id)
+      .notNull(),
+    message: text('message'),
+    status: text('status').notNull().default('PENDING'), // PENDING | APPROVED | DECLINED | CANCELLED
+    respondedAt: timestamp('responded_at'),
+    createdAt: timestamp('created_at').defaultNow().notNull(),
+  },
+  (table) => [
+    index('idx_team_invitations_student_status').on(table.invitedStudentId, table.status),
+    index('idx_team_invitations_team_status').on(table.teamId, table.status),
+  ]
+);
 
 // 8. Projects (BR-02: Undergraduate Final-Year Projects only)
 export const projects = pgTable(
@@ -188,6 +220,8 @@ export const projects = pgTable(
     qualifiedAt: timestamp('qualified_at'),
     finalScore: real('final_score'),
     finalGrade: text('final_grade'),
+    resultsPublished: boolean('results_published').notNull().default(false), // SRS FR-102, FR-103
+    resultsPublishedAt: timestamp('results_published_at'),
     createdAt: timestamp('created_at').defaultNow().notNull(),
     updatedAt: timestamp('updated_at').defaultNow().notNull(),
   },
@@ -334,6 +368,9 @@ export const plagiarismChecks = pgTable('plagiarism_checks', {
   status: text('status').notNull(), // PASSED | REVIEW_REQUIRED | FAILED | PENDING
   reportReference: text('report_reference').notNull(),
   providerName: text('provider_name').notNull().default('Manual Institutional Check'),
+  entryMethod: text('entry_method').notNull().default('EXTERNAL_API'), // EXTERNAL_API | MANUAL_FALLBACK (SRS FR-104)
+  attachmentFilename: text('attachment_filename'),
+  storedAttachment: text('stored_attachment'),
   checkedByUserId: integer('checked_by_user_id')
     .references(() => users.id)
     .notNull(),
@@ -420,8 +457,12 @@ export const evaluations = pgTable('evaluations', {
   documentationScore: real('documentation_score').notNull(),
   presentationScore: real('presentation_score').notNull(),
   totalScore: real('total_score').notNull(),
+  criteriaScoresJson: text('criteria_scores_json'), // SRS FR-99 9-criterion rubric breakdown
   recommendation: text('recommendation').notNull(), // PASS | PASS_WITH_MINOR_REVISIONS | PASS_WITH_MAJOR_REVISIONS | FAIL
   comments: text('comments').notNull(),
+  isPublished: boolean('is_published').notNull().default(false), // SRS FR-102, FR-103
+  publishedAt: timestamp('published_at'),
+  publishedByUserId: integer('published_by_user_id').references(() => users.id),
   submittedAt: timestamp('submitted_at').defaultNow().notNull(),
 });
 
@@ -462,6 +503,12 @@ export const projectMilestones = pgTable(
     title: text('title').notNull(),
     description: text('description'),
     dueDate: text('due_date').notNull(), // YYYY-MM-DD
+    weightPercent: real('weight_percent').notNull().default(10), // SRS FR-94, FR-98
+    isCustom: boolean('is_custom').notNull().default(false), // SRS FR-95
+    status: text('status').notNull().default('NOT_STARTED'), // NOT_STARTED | IN_PROGRESS | SUBMITTED | REVISION_REQUIRED | COMPLETED (SRS FR-96)
+    submissionNotes: text('submission_notes'),
+    reviewComments: text('review_comments'),
+    submittedAt: timestamp('submitted_at'),
     isCompleted: boolean('is_completed').notNull().default(false),
     completedAt: timestamp('completed_at'),
     completedByUserId: integer('completed_by_user_id').references(() => users.id),
@@ -524,6 +571,36 @@ export const systemSettings = pgTable('system_settings', {
   notes: text('notes').notNull(),
   updatedAt: timestamp('updated_at').defaultNow().notNull(),
 });
+
+// 26. Configurable Evaluation Rubric Criteria (SRS FR-99, Table 4.1)
+export const rubricCriteria = pgTable(
+  'rubric_criteria',
+  {
+    id: serial('id').primaryKey(),
+    departmentId: integer('department_id').references(() => departments.id),
+    name: text('name').notNull(),
+    weightPercent: real('weight_percent').notNull(),
+    sortOrder: integer('sort_order').notNull().default(1),
+    updatedAt: timestamp('updated_at').defaultNow().notNull(),
+  },
+  (table) => [index('idx_rubric_criteria_dept').on(table.departmentId, table.sortOrder)]
+);
+
+// 27. Configurable Institutional Grade Scales (SRS FR-101, Table 4.2)
+export const gradeScales = pgTable(
+  'grade_scales',
+  {
+    id: serial('id').primaryKey(),
+    departmentId: integer('department_id').references(() => departments.id),
+    letterGrade: text('letter_grade').notNull(),
+    minScore: real('min_score').notNull(),
+    maxScore: real('max_score').notNull(),
+    gradePoint: real('grade_point').notNull(),
+    description: text('description').notNull(),
+    sortOrder: integer('sort_order').notNull().default(1),
+  },
+  (table) => [index('idx_grade_scales_dept').on(table.departmentId, table.sortOrder)]
+);
 
 // Drizzle Relations
 export const usersRelations = relations(users, ({ one }) => ({

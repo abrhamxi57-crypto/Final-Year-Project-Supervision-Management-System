@@ -66,26 +66,30 @@ export function AdminReportsPage() {
     fetchReport();
   }, [reportType, academicYear, departmentId, projectStatus, defenseStatus]);
 
-  const exportCsv = () => {
-    if (rows.length === 0) return;
-    const headers = Object.keys(rows[0]);
-    const csvLines = [
-      headers.join(','),
-      ...rows.map((r) =>
-        headers
-          .map((h) => `"${String(r[h] ?? '').replace(/"/g, '""')}"`)
-          .join(',')
-      ),
-    ];
-    const blob = new Blob([csvLines.join('\n')], { type: 'text/csv;charset=utf-8;' });
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = `${reportType.toLowerCase()}_${academicYear || 'all'}.csv`;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    URL.revokeObjectURL(url);
+  const downloadExport = async (format) => {
+    try {
+      const res = await apiClient.get('/reports/export', {
+        params: {
+          type: reportType,
+          format,
+          academicYear: academicYear || undefined,
+          departmentId: departmentId || undefined,
+          projectStatus: projectStatus || undefined,
+          defenseStatus: defenseStatus || undefined,
+        },
+        responseType: 'blob',
+      });
+      const url = URL.createObjectURL(res.data);
+      const link = document.createElement('a');
+      link.href = url;
+      link.download = `${reportType.toLowerCase()}_${academicYear || 'all'}.${format}`;
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      URL.revokeObjectURL(url);
+    } catch (err) {
+      setError(extractApiError(err));
+    }
   };
 
   const columns = rows.length > 0 ? Object.keys(rows[0]) : [];
@@ -133,15 +137,26 @@ export function AdminReportsPage() {
         title="Departmental Reports"
         subtitle="Generate and export institutional reports filtered by academic year, department, project status, or defense status."
         action={
-          <button
-            type="button"
-            disabled={rows.length === 0}
-            onClick={exportCsv}
-            className="btn-primary text-xs sm:text-sm"
-          >
-            <Download className="w-4 h-4" aria-hidden="true" />
-            <span>Export CSV</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button
+              type="button"
+              disabled={rows.length === 0}
+              onClick={() => downloadExport('csv')}
+              className="btn-secondary text-xs sm:text-sm"
+            >
+              <Download className="w-4 h-4" aria-hidden="true" />
+              <span>Export CSV</span>
+            </button>
+            <button
+              type="button"
+              disabled={rows.length === 0}
+              onClick={() => downloadExport('pdf')}
+              className="btn-primary text-xs sm:text-sm"
+            >
+              <Download className="w-4 h-4" aria-hidden="true" />
+              <span>Export PDF</span>
+            </button>
+          </div>
         }
       />
 
@@ -381,6 +396,10 @@ export function AdminAuditLogsPage() {
 export function AdminSettingsPage() {
   const [settings, setSettings] = useState([]);
   const [drafts, setDrafts] = useState({});
+  const [departments, setDepartments] = useState([]);
+  const [deptDeadlines, setDeptDeadlines] = useState({});
+  const [rubric, setRubric] = useState([]);
+  const [savingRubric, setSavingRubric] = useState(false);
   const [loading, setLoading] = useState(true);
   const [savingKey, setSavingKey] = useState(null);
   const [banner, setBanner] = useState(null);
@@ -388,17 +407,60 @@ export function AdminSettingsPage() {
   const load = async () => {
     try {
       setLoading(true);
-      const res = await apiClient.get('/settings');
+      const [res, deptRes, rubRes] = await Promise.all([
+        apiClient.get('/settings'),
+        apiClient.get('/departments'),
+        apiClient.get('/rubric'),
+      ]);
       setSettings(res.data.settings);
       const map = {};
       for (const s of res.data.settings) {
         map[s.settingKey] = s.settingValue;
       }
       setDrafts(map);
+      setDepartments(deptRes.data.departments || []);
+      const dMap = {};
+      for (const d of deptRes.data.departments || []) {
+        dMap[d.id] = d.formationDeadline || '';
+      }
+      setDeptDeadlines(dMap);
+      setRubric(rubRes.data.criteria || []);
     } catch (err) {
       setBanner({ kind: 'error', text: extractApiError(err) });
     } finally {
       setLoading(false);
+    }
+  };
+
+  const handleSaveDeadline = async (deptId) => {
+    setBanner(null);
+    try {
+      await apiClient.put(`/departments/${deptId}/deadline`, {
+        formationDeadline: deptDeadlines[deptId] || null,
+      });
+      setBanner({ kind: 'success', text: 'Department team formation deadline updated (FR-92).' });
+      await load();
+    } catch (err) {
+      setBanner({ kind: 'error', text: extractApiError(err) });
+    }
+  };
+
+  const handleSaveRubric = async () => {
+    setSavingRubric(true);
+    setBanner(null);
+    try {
+      await apiClient.put('/rubric', {
+        criteria: rubric.map((c) => ({
+          name: c.name,
+          weightPercent: Number(c.weightPercent),
+        })),
+      });
+      setBanner({ kind: 'success', text: 'Evaluation rubric updated (sum verified = 100%, BR-15).' });
+      await load();
+    } catch (err) {
+      setBanner({ kind: 'error', text: extractApiError(err) });
+    } finally {
+      setSavingRubric(false);
     }
   };
 
@@ -437,7 +499,86 @@ export function AdminSettingsPage() {
       {loading ? (
         <LoadingRows rows={6} />
       ) : (
-        <div className="card-surface divide-y divide-slate-200/80 dark:divide-slate-800">
+        <div className="space-y-6">
+          <div className="card-surface p-5 sm:p-6 space-y-4">
+            <div className="flex flex-wrap items-center justify-between gap-2">
+              <div>
+                <h2 className="text-base font-bold text-[#0a2540] dark:text-white">
+                  Evaluation Rubric Weights (SRS Table 4.1 / FR-99 / BR-15)
+                </h2>
+                <p className="text-xs text-slate-500 dark:text-slate-400">
+                  Weights must total exactly 100%. Currently:{' '}
+                  <span className="font-mono-tabular font-bold">
+                    {rubric.reduce((a, c) => a + Number(c.weightPercent || 0), 0).toFixed(2)}%
+                  </span>
+                </p>
+              </div>
+              <button
+                type="button"
+                disabled={savingRubric}
+                onClick={handleSaveRubric}
+                className="btn-primary px-3.5 py-1.5 text-xs"
+              >
+                {savingRubric ? 'Saving...' : 'Save Rubric'}
+              </button>
+            </div>
+            <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
+              {rubric.map((c, idx) => (
+                <div key={c.id ?? c.name} className="flex items-center gap-2">
+                  <span className="text-xs font-medium text-slate-700 dark:text-slate-300 flex-1 truncate">
+                    {c.name}
+                  </span>
+                  <input
+                    type="number"
+                    min={1}
+                    max={100}
+                    step="0.5"
+                    value={c.weightPercent}
+                    onChange={(e) =>
+                      setRubric((prev) =>
+                        prev.map((item, i) =>
+                          i === idx ? { ...item, weightPercent: e.target.value } : item
+                        )
+                      )
+                    }
+                    className="input-field w-20 py-1 text-xs font-mono-tabular"
+                  />
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="card-surface p-5 sm:p-6 space-y-3">
+            <h2 className="text-base font-bold text-[#0a2540] dark:text-white">
+              Department Team Formation Deadlines (SRS FR-92)
+            </h2>
+            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+              {departments.map((d) => (
+                <div key={d.id} className="flex items-center gap-2.5">
+                  <span className="text-xs font-semibold text-slate-700 dark:text-slate-200 flex-1 truncate">
+                    {d.name} ({d.code})
+                  </span>
+                  <input
+                    type="date"
+                    value={deptDeadlines[d.id] ?? ''}
+                    onChange={(e) =>
+                      setDeptDeadlines((prev) => ({ ...prev, [d.id]: e.target.value }))
+                    }
+                    className="input-field w-40 py-1 text-xs font-mono-tabular"
+                  />
+                  <button
+                    type="button"
+                    onClick={() => handleSaveDeadline(d.id)}
+                    className="btn-secondary px-3 py-1 text-xs"
+                  >
+                    Save
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="card-surface divide-y divide-slate-200/80 dark:divide-slate-800">
           {settings.map((s) => (
             <div
               key={s.id}
@@ -485,6 +626,7 @@ export function AdminSettingsPage() {
               </div>
             </div>
           ))}
+        </div>
         </div>
       )}
     </div>

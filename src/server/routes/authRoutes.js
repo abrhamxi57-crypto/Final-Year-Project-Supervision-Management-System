@@ -23,7 +23,7 @@ import {
   SESSION_COOKIE_NAME,
   signAppJwt,
 } from '../middleware/auth.js';
-import { recordAuditLog } from '../services/auditAndNotify.js';
+import { recordAuditLog, getPolicyMap } from '../services/auditAndNotify.js';
 import {
   dispatchPasswordResetEmail,
   dispatchVerificationEmail,
@@ -171,6 +171,15 @@ authRoutes.post('/auth/register', async (req, res) => {
   if (!SELF_REGISTRATION_ROLES.includes(role)) {
     return res.status(400).json({
       error: 'Unsupported user role. Select Student, Advisor, Examiner, or Department Head.',
+    });
+  }
+
+  // SRS FR-77 configurable policy gate (default 'true' to preserve demo self-registration)
+  const policy = await getPolicyMap();
+  if (policy.allow_student_self_registration === 'false') {
+    return res.status(403).json({
+      error: 'Public self-registration is disabled by departmental policy. Contact your Department Head to provision your account.',
+      code: 'SELF_REGISTRATION_DISABLED',
     });
   }
 
@@ -759,8 +768,8 @@ authRoutes.post('/auth/login', async (req, res) => {
     }
 
     const user = userRows[0];
-    if (!user.isActive) {
-      return res.status(403).json({ error: 'This account is currently inactive.' });
+    if (!user.isActive || user.accountStatus === 'INACTIVE') {
+      return res.status(403).json({ error: 'This account is currently inactive. Contact your Department Head.' });
     }
     if (!user.passwordHash) {
       return res.status(401).json({

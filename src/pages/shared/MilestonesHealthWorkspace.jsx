@@ -18,6 +18,7 @@ import { MILESTONE_TYPE_LABELS, MILESTONE_TYPES } from '../../utils/domainRules'
 export function MilestonesHealthWorkspace() {
   const { user } = useAuth();
   const canManage = user?.role === 'DEPARTMENT_HEAD' || user?.role === 'ADVISOR';
+  const isStudent = user?.role === 'STUDENT';
 
   const [tab, setTab] = useState('deadlines');
   const [milestones, setMilestones] = useState([]);
@@ -59,8 +60,15 @@ export function MilestonesHealthWorkspace() {
   const [formType, setFormType] = useState('METHODOLOGY');
   const [formTitle, setFormTitle] = useState('');
   const [formDueDate, setFormDueDate] = useState('2026-12-15');
+  const [formWeight, setFormWeight] = useState('10');
   const [formDesc, setFormDesc] = useState('');
   const [saving, setSaving] = useState(false);
+
+  const [submitMilestone, setSubmitMilestone] = useState(null);
+  const [submissionNotes, setSubmissionNotes] = useState('');
+  const [reviewMilestone, setReviewMilestone] = useState(null);
+  const [reviewStatus, setReviewStatus] = useState('COMPLETED');
+  const [reviewComments, setReviewComments] = useState('');
 
   const loadAll = async () => {
     try {
@@ -134,12 +142,58 @@ export function MilestonesHealthWorkspace() {
         milestoneType: formType,
         title: formTitle.trim(),
         dueDate: formDueDate,
+        weightPercent: Number(formWeight || 0),
+        isCustom: formType === 'CUSTOM',
         description: formDesc.trim() || null,
       });
       setOpenModal(false);
       setFormTitle('');
       setFormDesc('');
       setBanner({ kind: 'success', text: 'Milestone deadline created and team notified.' });
+      await loadAll();
+    } catch (err) {
+      setBanner({ kind: 'error', text: extractApiError(err) });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleStudentSubmit = async (e) => {
+    e.preventDefault();
+    if (!submitMilestone) return;
+    setSaving(true);
+    setBanner(null);
+    try {
+      await apiClient.patch(`/milestones/${submitMilestone.id}/submit`, {
+        submissionNotes: submissionNotes.trim() || null,
+      });
+      setSubmitMilestone(null);
+      setSubmissionNotes('');
+      setBanner({ kind: 'success', text: `Milestone "${submitMilestone.title}" submitted for advisor review.` });
+      await loadAll();
+    } catch (err) {
+      setBanner({ kind: 'error', text: extractApiError(err) });
+    } finally {
+      setSaving(false);
+    }
+  };
+
+  const handleAdvisorReview = async (e) => {
+    e.preventDefault();
+    if (!reviewMilestone) return;
+    setSaving(true);
+    setBanner(null);
+    try {
+      const res = await apiClient.patch(`/milestones/${reviewMilestone.id}/review`, {
+        status: reviewStatus,
+        reviewComments: reviewComments.trim() || null,
+      });
+      setReviewMilestone(null);
+      setReviewComments('');
+      setBanner({
+        kind: 'success',
+        text: `Milestone updated to ${reviewStatus.replace('_', ' ')}. Auto-calculated progress: ${res.data.progressPercentage ?? '—'}%.`,
+      });
       await loadAll();
     } catch (err) {
       setBanner({ kind: 'error', text: extractApiError(err) });
@@ -273,9 +327,11 @@ export function MilestonesHealthWorkspace() {
                   <tr className="border-b border-slate-200 dark:border-slate-800 text-[11px] font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400 bg-slate-50/80 dark:bg-slate-900/60">
                     <th className="py-3 px-5">Project &amp; Team</th>
                     <th className="py-3 px-4">Milestone Deliverable</th>
+                    <th className="py-3 px-4">Weight</th>
+                    <th className="py-3 px-4">Workflow Status</th>
                     <th className="py-3 px-4">Due Date</th>
-                    <th className="py-3 px-4">Calculated Status</th>
-                    {canManage && <th className="py-3 px-5 text-right">Action</th>}
+                    <th className="py-3 px-4">Deadline State</th>
+                    <th className="py-3 px-5 text-right">Action</th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200/80 dark:divide-slate-800">
@@ -293,11 +349,40 @@ export function MilestonesHealthWorkspace() {
                         </div>
                       </td>
                       <td className="py-3.5 px-4">
-                        <div className="font-semibold text-[#0a2540] dark:text-white">{m.title}</div>
-                        <div className="text-[11px] text-slate-500 dark:text-slate-400">
-                          {MILESTONE_TYPE_LABELS[m.milestoneType] ??
-                            m.milestoneType}
+                        <div className="font-semibold text-[#0a2540] dark:text-white flex items-center gap-1.5">
+                          <span>{m.title}</span>
+                          {m.isCustom && (
+                            <span className="px-1.5 py-0.5 rounded bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300 text-[10px] font-semibold">
+                              Custom
+                            </span>
+                          )}
                         </div>
+                        <div className="text-[11px] text-slate-500 dark:text-slate-400">
+                          {MILESTONE_TYPE_LABELS[m.milestoneType] ?? m.milestoneType}
+                        </div>
+                        {m.reviewComments && (
+                          <div className="text-[11px] text-amber-700 dark:text-amber-300 mt-0.5">
+                            Advisor note: {m.reviewComments}
+                          </div>
+                        )}
+                      </td>
+                      <td className="py-3.5 px-4 font-mono-tabular text-xs font-bold text-[#0a2540] dark:text-white whitespace-nowrap">
+                        {m.weightPercent ?? 10}%
+                      </td>
+                      <td className="py-3.5 px-4">
+                        <span
+                          className={`inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-semibold ${
+                            (m.status || (m.isCompleted ? 'COMPLETED' : 'NOT_STARTED')) === 'COMPLETED'
+                              ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300'
+                              : m.status === 'SUBMITTED'
+                              ? 'bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300'
+                              : m.status === 'REVISION_REQUIRED'
+                              ? 'bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300'
+                              : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
+                          }`}
+                        >
+                          {(m.status || (m.isCompleted ? 'COMPLETED' : 'NOT_STARTED')).replace(/_/g, ' ')}
+                        </span>
                       </td>
                       <td className="py-3.5 px-4 font-mono-tabular text-xs font-semibold text-slate-800 dark:text-slate-200 whitespace-nowrap">
                         {m.dueDate}
@@ -308,18 +393,44 @@ export function MilestonesHealthWorkspace() {
                           daysRemaining={m.daysRemaining}
                         />
                       </td>
-                      {canManage && (
-                        <td className="py-3.5 px-5 text-right">
+                      <td className="py-3.5 px-5 text-right whitespace-nowrap">
+                        {canManage ? (
+                          <div className="inline-flex items-center gap-1.5">
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setReviewMilestone(m);
+                                setReviewStatus(m.isCompleted ? 'COMPLETED' : 'COMPLETED');
+                                setReviewComments(m.reviewComments || '');
+                              }}
+                              className="btn-secondary px-2.5 py-1 text-xs"
+                            >
+                              Review
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => handleToggleComplete(m)}
+                              className="btn-secondary px-2.5 py-1 text-xs"
+                            >
+                              <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
+                              <span>{m.isCompleted ? 'Reopen' : 'Done'}</span>
+                            </button>
+                          </div>
+                        ) : isStudent && !m.isCompleted ? (
                           <button
                             type="button"
-                            onClick={() => handleToggleComplete(m)}
-                            className="btn-secondary px-3 py-1 text-xs"
+                            onClick={() => {
+                              setSubmitMilestone(m);
+                              setSubmissionNotes(m.submissionNotes || '');
+                            }}
+                            className="btn-primary px-3 py-1 text-xs"
                           >
-                            <CheckCircle2 className="w-3.5 h-3.5" aria-hidden="true" />
-                            <span>{m.isCompleted ? 'Reopen' : 'Mark Completed'}</span>
+                            {m.status === 'SUBMITTED' ? 'Update Submission' : 'Submit'}
                           </button>
-                        </td>
-                      )}
+                        ) : (
+                          <span className="text-xs text-slate-400">—</span>
+                        )}
+                      </td>
                     </tr>
                   ))}
                 </tbody>
@@ -399,7 +510,7 @@ export function MilestonesHealthWorkspace() {
             </select>
           </div>
 
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
             <div>
               <label htmlFor="ms-type" className="block text-sm font-medium text-slate-700 dark:text-slate-300">
                 Milestone Stage
@@ -427,6 +538,22 @@ export function MilestonesHealthWorkspace() {
                 required
                 value={formDueDate}
                 onChange={(e) => setFormDueDate(e.target.value)}
+                className="input-field mt-1 font-mono-tabular"
+              />
+            </div>
+            <div>
+              <label htmlFor="ms-weight" className="block text-sm font-medium text-slate-700 dark:text-slate-300">
+                Weight (%)
+              </label>
+              <input
+                id="ms-weight"
+                type="number"
+                min={0}
+                max={100}
+                step="0.5"
+                required
+                value={formWeight}
+                onChange={(e) => setFormWeight(e.target.value)}
                 className="input-field mt-1 font-mono-tabular"
               />
             </div>
@@ -467,6 +594,83 @@ export function MilestonesHealthWorkspace() {
             </button>
             <button type="submit" disabled={saving} className="btn-primary">
               {saving ? 'Creating...' : 'Create Milestone'}
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      <Modal
+        open={Boolean(submitMilestone)}
+        title={`Submit Milestone: ${submitMilestone?.title ?? ''}`}
+        subtitle="SRS FR-96: Submit deliverable notes so your advisor can approve or request revisions."
+        onClose={() => setSubmitMilestone(null)}
+      >
+        <form onSubmit={handleStudentSubmit} className="space-y-4">
+          <div>
+            <label htmlFor="ms-sub-notes" className="block text-sm font-medium text-slate-700 dark:text-slate-300">
+              Submission Summary / Reference Link
+            </label>
+            <textarea
+              id="ms-sub-notes"
+              rows={3}
+              value={submissionNotes}
+              onChange={(e) => setSubmissionNotes(e.target.value)}
+              placeholder="Summarize completed deliverable or reference uploaded document..."
+              className="input-field mt-1"
+            />
+          </div>
+          <div className="flex justify-end gap-2.5 pt-2">
+            <button type="button" onClick={() => setSubmitMilestone(null)} className="btn-secondary">
+              Cancel
+            </button>
+            <button type="submit" disabled={saving} className="btn-primary">
+              {saving ? 'Submitting...' : 'Submit for Approval'}
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      <Modal
+        open={Boolean(reviewMilestone)}
+        title={`Review Milestone: ${reviewMilestone?.title ?? ''}`}
+        subtitle="Completing a weighted milestone automatically updates project progress (SRS FR-98)."
+        onClose={() => setReviewMilestone(null)}
+      >
+        <form onSubmit={handleAdvisorReview} className="space-y-4">
+          <div>
+            <label htmlFor="ms-rev-status" className="block text-sm font-medium text-slate-700 dark:text-slate-300">
+              Milestone Status
+            </label>
+            <select
+              id="ms-rev-status"
+              value={reviewStatus}
+              onChange={(e) => setReviewStatus(e.target.value)}
+              className="input-field mt-1"
+            >
+              <option value="COMPLETED">COMPLETED (Approve &amp; Add Weight to Progress)</option>
+              <option value="REVISION_REQUIRED">REVISION_REQUIRED (Return to Student Team)</option>
+              <option value="IN_PROGRESS">IN_PROGRESS</option>
+            </select>
+          </div>
+          <div>
+            <label htmlFor="ms-rev-comments" className="block text-sm font-medium text-slate-700 dark:text-slate-300">
+              Advisor Feedback
+            </label>
+            <textarea
+              id="ms-rev-comments"
+              rows={3}
+              value={reviewComments}
+              onChange={(e) => setReviewComments(e.target.value)}
+              placeholder="Notes on quality or required revisions..."
+              className="input-field mt-1"
+            />
+          </div>
+          <div className="flex justify-end gap-2.5 pt-2">
+            <button type="button" onClick={() => setReviewMilestone(null)} className="btn-secondary">
+              Cancel
+            </button>
+            <button type="submit" disabled={saving} className="btn-primary">
+              {saving ? 'Saving...' : 'Save Review'}
             </button>
           </div>
         </form>

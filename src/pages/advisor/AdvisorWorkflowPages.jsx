@@ -1,4 +1,5 @@
 import React, { useEffect, useState } from 'react';
+import { useAuth } from '../../context/AuthContext';
 import { apiClient, extractApiError } from '../../services/apiClient';
 import {
   AlertBanner,
@@ -135,12 +136,14 @@ export function AdvisorTeamsPage() {
 }
 
 export function ProposalReviewWorkspace({ title = 'Proposal Review' }) {
+  const { user } = useAuth();
+  const isDeptHead = user?.role === 'DEPARTMENT_HEAD';
   const [proposals, setProposals] = useState([]);
   const [loading, setLoading] = useState(true);
   const [banner, setBanner] = useState(null);
 
   const [selected, setSelected] = useState(null);
-  const [decision, setDecision] = useState('APPROVED');
+  const [decision, setDecision] = useState(isDeptHead ? 'APPROVED' : 'UNDER_REVIEW');
   const [comments, setComments] = useState('');
   const [saving, setSaving] = useState(false);
 
@@ -189,7 +192,11 @@ export function ProposalReviewWorkspace({ title = 'Proposal Review' }) {
       <PageHeader
         eyebrow="Proposal Governance"
         title={title}
-        subtitle="Approve, place under review, or reject project proposals. Rejected proposals remain archived so teams can resubmit revised titles (BR-07)."
+        subtitle={
+          isDeptHead
+            ? 'Approve, place under review, or reject project proposals. Approval automatically seeds the 10 weighted SRS milestones (30% initial completion).'
+            : 'Review assigned proposals and record structured advisor feedback (FR-15: Final approval/rejection authority belongs to the Department Head).'
+        }
       />
 
       {banner && (
@@ -231,12 +238,12 @@ export function ProposalReviewWorkspace({ title = 'Proposal Review' }) {
                     type="button"
                     onClick={() => {
                       setSelected(pr);
-                      setDecision('APPROVED');
+                      setDecision(isDeptHead ? 'APPROVED' : 'UNDER_REVIEW');
                       setComments(pr.reviewComments ?? '');
                     }}
                     className="btn-primary px-3 py-1.5 text-xs"
                   >
-                    Evaluate Proposal
+                    {isDeptHead ? 'Evaluate Proposal' : 'Add Review Comment'}
                   </button>
                 </div>
               </div>
@@ -295,10 +302,17 @@ export function ProposalReviewWorkspace({ title = 'Proposal Review' }) {
               onChange={(e) => setDecision(e.target.value)}
               className="input-field mt-1"
             >
-              <option value="APPROVED">Approve Proposal</option>
-              <option value="UNDER_REVIEW">Mark Under Review</option>
-              <option value="REJECTED">Reject Proposal (Require New Title — BR-07)</option>
+              {isDeptHead && <option value="APPROVED">Approve Proposal (Seeds 10 Milestones)</option>}
+              <option value="UNDER_REVIEW">Mark Under Review / Comment Only</option>
+              {isDeptHead && (
+                <option value="REJECTED">Reject Proposal (Require New Title — BR-07)</option>
+              )}
             </select>
+            {!isDeptHead && (
+              <p className="mt-1.5 text-[11px] text-amber-700 dark:text-amber-300">
+                SRS FR-15: Advisors review and comment on proposals; final Approve/Reject decisions are performed exclusively by the Department Head.
+              </p>
+            )}
           </div>
           <div>
             <label

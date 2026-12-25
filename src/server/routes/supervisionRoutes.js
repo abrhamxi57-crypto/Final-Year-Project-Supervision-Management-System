@@ -852,6 +852,8 @@ supervisionRoutes.get('/plagiarism-checks', requireAuth, async (req, res) => {
         status: plagiarismChecks.status,
         reportReference: plagiarismChecks.reportReference,
         providerName: plagiarismChecks.providerName,
+        entryMethod: plagiarismChecks.entryMethod,
+        attachmentFilename: plagiarismChecks.attachmentFilename,
         visibleToStudents: plagiarismChecks.visibleToStudents,
         notes: plagiarismChecks.notes,
         createdAt: plagiarismChecks.createdAt,
@@ -1063,6 +1065,40 @@ supervisionRoutes.post(
       if (error instanceof PlagiarismServiceConfigError) {
         return res.status(error.statusCode).json({ error: error.message });
       }
+      // SRS FR-43: Record FAILED plagiarism scan entry & alert advisor + department head
+      try {
+        const todayYmd = new Date().toISOString().slice(0, 10);
+        await db.insert(plagiarismChecks).values({
+          projectId: parsed.data.projectId,
+          documentVersionId: parsed.data.documentVersionId ?? null,
+          documentLabel: parsed.data.documentLabel?.trim() || 'Project Deliverable',
+          checkDate: todayYmd,
+          similarityPercent: 0,
+          status: 'FAILED',
+          reportReference: `ERR-${Date.now()}`,
+          providerName: parsed.data.providerName.trim(),
+          entryMethod: 'EXTERNAL_API',
+          checkedByUserId: req.authUser.id,
+          visibleToStudents: false,
+          notes: `External scan failed: ${error instanceof Error ? error.message : 'Service unavailable'}`,
+        });
+        const heads = await db.select({ id: users.id }).from(users).where(eq(users.role, 'DEPARTMENT_HEAD'));
+        const advAssigns = await db
+          .select({ userId: advisors.userId })
+          .from(advisorAssignments)
+          .innerJoin(advisors, eq(advisorAssignments.advisorId, advisors.id))
+          .where(and(eq(advisorAssignments.projectId, parsed.data.projectId), eq(advisorAssignments.isActive, true)));
+        await notifyUsers({
+          userIds: [...new Set([...heads.map((h) => h.id), ...advAssigns.map((a) => a.userId)])],
+          title: 'Plagiarism Service Failure',
+          message: `External plagiarism scan failed for project #${parsed.data.projectId}. Department Head may record a manual fallback report (FR-104).`,
+          category: 'PLAGIARISM_RESULT',
+          relatedEntityType: 'project',
+          relatedEntityId: parsed.data.projectId,
+        });
+      } catch (logErr) {
+        console.error('Unable to log failed plagiarism check:', logErr);
+      }
       console.error('External plagiarism scan failed:', error);
       return res.status(502).json({
         error: error instanceof Error ? error.message : 'External plagiarism service request failed.',
@@ -1070,6 +1106,143 @@ supervisionRoutes.post(
     }
   }
 );
+
+// SRS FR-44 & FR-104 / UC-25: Department Head manual fallback plagiarism entry with optional report file
+supervisionRoutes.post(
+  '/plagiarism-checks/manual',
+  requireAuth,
+  requireRole('DEPARTMENT_HEAD'),
+  upload.single('file'),
+  async (req, res) => {
+    try {
+      const projectId = Number(req.body?.projectId);
+      const documentLabel = String(req.body?.documentLabel || '').trim();
+      const checkDate = String(req.body?.checkDate || new Date().toISOString().slice(0, 10)).trim();
+      const similarityPercent = Number(req.body?.similarityPercent);
+      const reportReference = String(req.body?.reportReference || `MANUAL-${Date.now()}`).trim();
+      const providerName = String(req.body?.providerName || 'Manual Fallback (External Report)').trim();
+      const visibleToStudents = String(req.body?.visibleToStudents ?? 'true') !== 'false';
+      const notes = String(req.body?.notes || '').trim();
+
+      if (!Number.isInteger(projectId) || projectId <= 0) {
+        return res.status(400).json({ error: 'Valid projectId is required.' });
+      }
+      if (documentLabel.length < 3) {
+        return res.status(400).json({ error: 'Document label must be at least 3 characters.' });
+      }
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(checkDate)) {
+        return res.status(400).json({ error: 'Check date must use YYYY-MM-DD format.' });
+      }
+      if (!Number.isFinite(similarityPercent) || similarityPercent < 0 || similarityPercent > 100) {
+        return res.status(400).json({ error: 'Similarity percentage must be between 0 and 100.' });
+      }
+
+      const projRows = await db.select({ id: projects.id }).from(projects).where(eq(projects.id, projectId)).limit(1);
+      if (projRows.length === 0) {
+        return res.status(404).json({ error: 'Project not found.' });
+      }
+
+      let attachmentFilename = null;
+      let storedAttachment = null;
+      if (req.file) {
+        const validation = validateDocumentUpload(req.file.originalname, req.file.size);
+        if (!validation.valid) {
+          return res.status(400).json({ error: validation.reason });
+        }
+        const ext = path.extname(req.file.originalname).toLowerCase();
+        storedAttachment = `plag-${crypto.randomUUID()}${ext}`;
+        const dest = path.resolve(UPLOADS_DIR, storedAttachment);
+        if (!dest.startsWith(UPLOADS_DIR + path.sep)) {
+          return res.status(400).json({ error: 'Invalid upload destination path.' });
+        }
+        fs.writeFileSync(dest, req.file.buffer);
+        attachmentFilename = path.basename(req.file.originalname);
+      }
+
+      const policy = await getPolicyMap();
+      const maxAllowed = Number(policy.plagiarism_max_threshold_percent || 20);
+      const computedStatus = evaluatePlagiarismStatus(similarityPercent, maxAllowed);
+
+      const [created] = await db
+        .insert(plagiarismChecks)
+        .values({
+          projectId,
+          documentLabel,
+          checkDate,
+          similarityPercent,
+          status: computedStatus,
+          reportReference,
+          providerName,
+          entryMethod: 'MANUAL_FALLBACK',
+          attachmentFilename,
+          storedAttachment,
+          checkedByUserId: req.authUser.id,
+          visibleToStudents,
+          notes: notes || 'Manually entered by Department Head during external service fallback.',
+        })
+        .returning();
+
+      if (visibleToStudents) {
+        const studentIds = await getProjectTeamStudentUserIds(projectId);
+        await notifyUsers({
+          userIds: studentIds,
+          title: 'Plagiarism Result Available (Manual Entry)',
+          message: `Department Head recorded a verified plagiarism report (${similarityPercent}%, ${computedStatus}) for "${documentLabel}".`,
+          category: 'PLAGIARISM_RESULT',
+          relatedEntityType: 'project',
+          relatedEntityId: projectId,
+        });
+      }
+
+      await recordAuditLog({
+        actor: req.authUser,
+        action: 'PLAGIARISM_MANUAL_FALLBACK_RECORDED',
+        entityType: 'project',
+        entityId: projectId,
+        newValue: `${similarityPercent}% (${computedStatus}) [MANUAL_FALLBACK] Ref ${reportReference}`,
+      });
+
+      return res.status(201).json({ plagiarismCheck: created });
+    } catch (error) {
+      console.error('Manual fallback plagiarism recording failed:', error);
+      return res.status(500).json({ error: 'Unable to save manual fallback plagiarism report.' });
+    }
+  }
+);
+
+supervisionRoutes.get('/plagiarism-checks/:id/attachment', requireAuth, async (req, res) => {
+  const checkId = Number(req.params.id);
+  if (!Number.isInteger(checkId) || checkId <= 0) {
+    return res.status(400).json({ error: 'Invalid check ID.' });
+  }
+  try {
+    const [row] = await db
+      .select()
+      .from(plagiarismChecks)
+      .where(eq(plagiarismChecks.id, checkId))
+      .limit(1);
+    if (!row || !row.storedAttachment) {
+      return res.status(404).json({ error: 'Attachment not found.' });
+    }
+    const allowed = await canAccessProject(req.authUser, row.projectId);
+    if (!allowed || (req.authUser.role === 'STUDENT' && !row.visibleToStudents)) {
+      return res.status(403).json({ error: 'Not authorized to download this report.' });
+    }
+    const safeName = path.basename(row.storedAttachment);
+    const resolved = path.resolve(UPLOADS_DIR, safeName);
+    if (!resolved.startsWith(UPLOADS_DIR + path.sep) || !fs.existsSync(resolved)) {
+      return res.status(404).json({ error: 'Stored attachment file not found.' });
+    }
+    res.setHeader(
+      'Content-Disposition',
+      `attachment; filename="${(row.attachmentFilename || 'plagiarism-report.pdf').replace(/[^a-zA-Z0-9._-]/g, '_')}"`
+    );
+    return fs.createReadStream(resolved).pipe(res);
+  } catch (error) {
+    console.error('Plagiarism attachment download failed:', error);
+    return res.status(500).json({ error: 'Unable to download attachment.' });
+  }
+});
 
 // ======================== DEFENSE QUALIFICATION (BR-08 / Constraint 6) ========================
 const qualificationSchema = z.object({

@@ -3,13 +3,19 @@ import { db } from './index.js';
 import {
   defenseRooms,
   departments,
+  gradeScales,
   projects,
   projectTeams,
   proposals,
+  rubricCriteria,
   students,
   systemSettings,
   users,
 } from './schema.js';
+import {
+  DEFAULT_SRS_GRADE_SCALE,
+  DEFAULT_SRS_RUBRIC_CRITERIA,
+} from '../utils/domainRules.js';
 import { ensureSchemaUpgraded } from './ensureSchema.js';
 
 let seedPromise = null;
@@ -208,6 +214,30 @@ const SYSTEM_SETTINGS_DEFAULTS = [
     requiresStakeholderClarification: false,
     notes: 'Score thresholds mapping numeric project risk scores to LOW, MEDIUM, HIGH, and CRITICAL levels.',
   },
+  {
+    settingKey: 'allow_student_self_registration',
+    label: 'Allow Public Self-Registration (@dbu.edu.et)',
+    settingValue: 'true',
+    category: 'Account Provisioning',
+    requiresStakeholderClarification: true,
+    notes: 'SRS FR-77 defaults to Department Head account creation; toggle to "false" to disable self-registration or leave "true" for academic demo access.',
+  },
+  {
+    settingKey: 'advisor_evaluation_share_percent',
+    label: 'Advisor Share of Final Project Score (%)',
+    settingValue: '40',
+    category: 'Evaluation & Grading',
+    requiresStakeholderClarification: true,
+    notes: 'SRS FR-100: Configurable percentage contributed by the Advisor evaluation toward the final composite score (paired with examiner share).',
+  },
+  {
+    settingKey: 'examiner_evaluation_share_percent',
+    label: 'Examiner Share of Final Project Score (%)',
+    settingValue: '60',
+    category: 'Evaluation & Grading',
+    requiresStakeholderClarification: true,
+    notes: 'SRS FR-100: Configurable percentage contributed by the Defense Examiner panel toward the final composite score.',
+  },
 ];
 
 const SCHOOL_OF_COMPUTING = 'School of Computing';
@@ -309,6 +339,33 @@ async function runSeed() {
       .insert(systemSettings)
       .values(setting)
       .onConflictDoNothing({ target: systemSettings.settingKey });
+  }
+
+  const existingRubric = await db.select({ id: rubricCriteria.id }).from(rubricCriteria).limit(1);
+  if (existingRubric.length === 0) {
+    await db.insert(rubricCriteria).values(
+      DEFAULT_SRS_RUBRIC_CRITERIA.map((c, idx) => ({
+        departmentId: null,
+        name: c.name,
+        weightPercent: c.weightPercent,
+        sortOrder: idx + 1,
+      }))
+    );
+  }
+
+  const existingGrades = await db.select({ id: gradeScales.id }).from(gradeScales).limit(1);
+  if (existingGrades.length === 0) {
+    await db.insert(gradeScales).values(
+      DEFAULT_SRS_GRADE_SCALE.map((g, idx) => ({
+        departmentId: null,
+        letterGrade: g.letterGrade,
+        minScore: g.minScore,
+        maxScore: g.maxScore,
+        gradePoint: g.gradePoint,
+        description: g.description,
+        sortOrder: idx + 1,
+      }))
+    );
   }
 }
 

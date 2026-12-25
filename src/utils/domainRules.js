@@ -40,12 +40,12 @@ export const PROJECT_STATUS_LABELS = {
 
 // Allowed workflow transitions (Section 8)
 export const ALLOWED_STATUS_TRANSITIONS = {
-  TEAM_FORMATION: ['PROPOSAL_SUBMITTED'],
-  PROPOSAL_SUBMITTED: ['PROPOSAL_UNDER_REVIEW', 'PROPOSAL_APPROVED', 'PROPOSAL_REJECTED'],
-  PROPOSAL_UNDER_REVIEW: ['PROPOSAL_APPROVED', 'PROPOSAL_REJECTED'],
+  TEAM_FORMATION: ['PROPOSAL_SUBMITTED', 'ADVISOR_ASSIGNED'],
+  PROPOSAL_SUBMITTED: ['PROPOSAL_UNDER_REVIEW', 'PROPOSAL_APPROVED', 'PROPOSAL_REJECTED', 'ADVISOR_ASSIGNED'],
+  PROPOSAL_UNDER_REVIEW: ['PROPOSAL_APPROVED', 'PROPOSAL_REJECTED', 'ADVISOR_ASSIGNED'],
   PROPOSAL_REJECTED: ['PROPOSAL_SUBMITTED'],
   PROPOSAL_APPROVED: ['ADVISOR_ASSIGNED'],
-  ADVISOR_ASSIGNED: ['IN_PROGRESS'],
+  ADVISOR_ASSIGNED: ['IN_PROGRESS', 'PROPOSAL_SUBMITTED'],
   IN_PROGRESS: ['REVISION_REQUIRED', 'PLAGIARISM_CHECK', 'AWAITING_DEFENSE_QUALIFICATION'],
   REVISION_REQUIRED: ['IN_PROGRESS', 'PLAGIARISM_CHECK', 'AWAITING_DEFENSE_QUALIFICATION'],
   PLAGIARISM_CHECK: ['REVISION_REQUIRED', 'AWAITING_DEFENSE_QUALIFICATION', 'IN_PROGRESS'],
@@ -451,28 +451,48 @@ export function computeWeightedEvaluationScore(
 
 // ==================== AUTOMATED DEADLINE MANAGEMENT ====================
 export const MILESTONE_TYPES = [
+  'TOPIC_SELECTION',
   'PROPOSAL_SUBMISSION',
+  'PROPOSAL_APPROVAL',
   'PROPOSAL_REVISION',
+  'REQUIREMENTS_ANALYSIS',
   'LITERATURE_REVIEW',
   'METHODOLOGY',
+  'SYSTEM_DESIGN',
   'IMPLEMENTATION',
   'TESTING',
+  'DOCUMENTATION',
   'FINAL_REPORT',
   'FINAL_SUBMISSION',
   'DEFENSE',
+  'CUSTOM',
 ];
 
 export const MILESTONE_TYPE_LABELS = {
-  PROPOSAL_SUBMISSION: 'Proposal Submission',
+  TOPIC_SELECTION: 'Topic Selection',
+  PROPOSAL_SUBMISSION: 'Proposal Development',
+  PROPOSAL_APPROVAL: 'Proposal Approval',
   PROPOSAL_REVISION: 'Proposal Revision',
+  REQUIREMENTS_ANALYSIS: 'Requirements Analysis',
   LITERATURE_REVIEW: 'Literature Review',
   METHODOLOGY: 'Methodology',
+  SYSTEM_DESIGN: 'System Design',
   IMPLEMENTATION: 'Implementation',
   TESTING: 'Testing',
+  DOCUMENTATION: 'Documentation',
   FINAL_REPORT: 'Final Report',
   FINAL_SUBMISSION: 'Final Submission',
-  DEFENSE: 'Defense',
+  DEFENSE: 'Defense Preparation',
+  CUSTOM: 'Custom Milestone',
 };
+
+export const MILESTONE_STATUSES = [
+  'NOT_STARTED',
+  'IN_PROGRESS',
+  'SUBMITTED',
+  'REVISION_REQUIRED',
+  'COMPLETED',
+];
 
 export const DEFAULT_DEADLINE_WARNING_CONFIG = {
   warningDays: 7,
@@ -878,4 +898,175 @@ export function validateAvatarFileMeta(filename, mimeType, fileSizeBytes) {
     return { valid: false, reason: 'Profile photo must not exceed 5 MB.' };
   }
   return { valid: true };
+}
+
+// ==================== SRS COMPLIANCE: RUBRIC, GRADING, MILESTONES & TEAM RULES ====================
+
+// SRS FR-94: Default 10 weighted milestones (10% each); first 3 marked Completed upon proposal approval
+export const DEFAULT_10_SRS_MILESTONES = [
+  { milestoneType: 'TOPIC_SELECTION', title: 'Topic Selection', weightPercent: 10, offsetDays: 0, completedOnApproval: true },
+  { milestoneType: 'PROPOSAL_SUBMISSION', title: 'Proposal Development', weightPercent: 10, offsetDays: 0, completedOnApproval: true },
+  { milestoneType: 'PROPOSAL_APPROVAL', title: 'Proposal Approval', weightPercent: 10, offsetDays: 0, completedOnApproval: true },
+  { milestoneType: 'REQUIREMENTS_ANALYSIS', title: 'Requirements Analysis', weightPercent: 10, offsetDays: 14, completedOnApproval: false },
+  { milestoneType: 'SYSTEM_DESIGN', title: 'System Design', weightPercent: 10, offsetDays: 28, completedOnApproval: false },
+  { milestoneType: 'IMPLEMENTATION', title: 'Implementation', weightPercent: 10, offsetDays: 56, completedOnApproval: false },
+  { milestoneType: 'TESTING', title: 'Testing', weightPercent: 10, offsetDays: 70, completedOnApproval: false },
+  { milestoneType: 'DOCUMENTATION', title: 'Documentation', weightPercent: 10, offsetDays: 80, completedOnApproval: false },
+  { milestoneType: 'FINAL_SUBMISSION', title: 'Final Submission', weightPercent: 10, offsetDays: 88, completedOnApproval: false },
+  { milestoneType: 'DEFENSE', title: 'Defense Preparation', weightPercent: 10, offsetDays: 98, completedOnApproval: false },
+];
+
+// SRS FR-98: Auto-calculate project completion from completed milestone weights (capped 0–100)
+export function computeWeightedProgressFromMilestones(milestones = []) {
+  if (!Array.isArray(milestones) || milestones.length === 0) return 0;
+  const totalWeight = milestones.reduce((acc, m) => acc + Math.max(0, Number(m.weightPercent ?? 0)), 0);
+  if (totalWeight <= 0) {
+    const doneCount = milestones.filter((m) => m.isCompleted || m.status === 'COMPLETED').length;
+    return Math.round((doneCount / milestones.length) * 100);
+  }
+  const completedWeight = milestones
+    .filter((m) => m.isCompleted || m.status === 'COMPLETED')
+    .reduce((acc, m) => acc + Math.max(0, Number(m.weightPercent ?? 0)), 0);
+  return Math.min(100, Math.max(0, Math.round((completedWeight / totalWeight) * 100)));
+}
+
+// SRS Table 4.1 / FR-99: Default 9-criterion evaluation rubric summing to 100%
+export const DEFAULT_SRS_RUBRIC_CRITERIA = [
+  { name: 'Problem Identification', weightPercent: 10 },
+  { name: 'Literature Review', weightPercent: 10 },
+  { name: 'Requirements Analysis', weightPercent: 10 },
+  { name: 'System Design', weightPercent: 15 },
+  { name: 'Implementation', weightPercent: 20 },
+  { name: 'Testing', weightPercent: 10 },
+  { name: 'Documentation', weightPercent: 10 },
+  { name: 'Presentation', weightPercent: 10 },
+  { name: 'Q&A', weightPercent: 5 },
+];
+
+// SRS Table 4.2 / FR-101: Default institutional grade scale
+export const DEFAULT_SRS_GRADE_SCALE = [
+  { letterGrade: 'A+', minScore: 90, maxScore: 100, gradePoint: 4.0, description: 'Excellent' },
+  { letterGrade: 'A', minScore: 85, maxScore: 89.99, gradePoint: 4.0, description: 'Very Good' },
+  { letterGrade: 'A-', minScore: 80, maxScore: 84.99, gradePoint: 3.75, description: 'Good' },
+  { letterGrade: 'B+', minScore: 75, maxScore: 79.99, gradePoint: 3.5, description: 'Above Average' },
+  { letterGrade: 'B', minScore: 70, maxScore: 74.99, gradePoint: 3.0, description: 'Satisfactory' },
+  { letterGrade: 'B-', minScore: 65, maxScore: 69.99, gradePoint: 2.75, description: 'Fair' },
+  { letterGrade: 'C+', minScore: 60, maxScore: 64.99, gradePoint: 2.5, description: 'Average' },
+  { letterGrade: 'C', minScore: 50, maxScore: 59.99, gradePoint: 2.0, description: 'Pass' },
+  { letterGrade: 'D', minScore: 40, maxScore: 49.99, gradePoint: 1.0, description: 'Marginal Fail' },
+  { letterGrade: 'F', minScore: 0, maxScore: 39.99, gradePoint: 0.0, description: 'Fail' },
+];
+
+export function validateRubricWeights(criteria = []) {
+  if (!Array.isArray(criteria) || criteria.length === 0) {
+    return { valid: false, totalWeight: 0, reason: 'At least one rubric criterion is required.' };
+  }
+  let totalWeight = 0;
+  const seenNames = new Set();
+  for (const c of criteria) {
+    const name = String(c?.name ?? '').trim();
+    const weight = Number(c?.weightPercent);
+    if (name.length < 2) {
+      return { valid: false, totalWeight, reason: 'Each rubric criterion must have a descriptive name.' };
+    }
+    if (seenNames.has(name.toLowerCase())) {
+      return { valid: false, totalWeight, reason: `Duplicate rubric criterion "${name}".` };
+    }
+    seenNames.add(name.toLowerCase());
+    if (!Number.isFinite(weight) || weight <= 0 || weight > 100) {
+      return { valid: false, totalWeight, reason: `Weight for "${name}" must be between 1 and 100.` };
+    }
+    totalWeight += weight;
+  }
+  const rounded = Number(totalWeight.toFixed(2));
+  if (Math.abs(rounded - 100) > 0.01) {
+    return {
+      valid: false,
+      totalWeight: rounded,
+      reason: `BR-15 violation: Evaluation rubric weights must total exactly 100% (currently ${rounded}%).`,
+    };
+  }
+  return { valid: true, totalWeight: rounded };
+}
+
+export function resolveLetterGradeFromScale(score, gradeScale = DEFAULT_SRS_GRADE_SCALE) {
+  const numeric = Math.min(100, Math.max(0, Number(score) || 0));
+  const sorted = [...gradeScale].sort((a, b) => Number(b.minScore) - Number(a.minScore));
+  for (const row of sorted) {
+    if (numeric >= Number(row.minScore) && numeric <= Number(row.maxScore) + 0.009) {
+      return {
+        letterGrade: row.letterGrade,
+        gradePoint: Number(row.gradePoint),
+        description: row.description,
+      };
+    }
+  }
+  return { letterGrade: 'F', gradePoint: 0.0, description: 'Fail' };
+}
+
+export function computeRubricScore(
+  criteriaScores = [],
+  rubricCriteria = DEFAULT_SRS_RUBRIC_CRITERIA,
+  gradeScale = DEFAULT_SRS_GRADE_SCALE
+) {
+  const weightMap = new Map(
+    rubricCriteria.map((c) => [String(c.name).trim().toLowerCase(), Number(c.weightPercent)])
+  );
+  const totalWeight = rubricCriteria.reduce((acc, c) => acc + Number(c.weightPercent || 0), 0) || 100;
+  let weightedSum = 0;
+
+  for (const item of criteriaScores) {
+    const key = String(item?.name ?? '').trim().toLowerCase();
+    const weight = weightMap.get(key);
+    if (!weight) continue;
+    const rawScore = Math.min(100, Math.max(0, Number(item.score) || 0));
+    weightedSum += rawScore * (weight / totalWeight);
+  }
+
+  const totalScore = Number(weightedSum.toFixed(2));
+  const grade = resolveLetterGradeFromScale(totalScore, gradeScale);
+  return {
+    totalScore,
+    ...grade,
+  };
+}
+
+// SRS FR-92: Check whether a department team formation deadline has passed (YYYY-MM-DD)
+export function isFormationDeadlinePassed(formationDeadline, referenceDate = new Date()) {
+  if (!formationDeadline || !/^\d{4}-\d{2}-\d{2}$/.test(String(formationDeadline).trim())) {
+    return false;
+  }
+  return diffCalendarDays(String(formationDeadline).trim(), referenceDate) < 0;
+}
+
+// SRS FR-100: Compute composite final score from Advisor and Examiner averages
+export function computeCompositeProjectScore(
+  advisorScores = [],
+  examinerScores = [],
+  advisorSharePercent = 40,
+  examinerSharePercent = 60,
+  gradeScale = DEFAULT_SRS_GRADE_SCALE
+) {
+  const avg = (arr) =>
+    arr.length === 0 ? null : arr.reduce((a, b) => a + Number(b || 0), 0) / arr.length;
+  const advAvg = avg(advisorScores);
+  const exAvg = avg(examinerScores);
+  let totalScore = 0;
+  if (advAvg !== null && exAvg !== null) {
+    const sumShare = advisorSharePercent + examinerSharePercent || 100;
+    totalScore = (advAvg * advisorSharePercent + exAvg * examinerSharePercent) / sumShare;
+  } else if (exAvg !== null) {
+    totalScore = exAvg;
+  } else if (advAvg !== null) {
+    totalScore = advAvg;
+  } else {
+    return null;
+  }
+  const rounded = Number(totalScore.toFixed(2));
+  return {
+    totalScore: rounded,
+    advisorAverage: advAvg !== null ? Number(advAvg.toFixed(2)) : null,
+    examinerAverage: exAvg !== null ? Number(exAvg.toFixed(2)) : null,
+    ...resolveLetterGradeFromScale(rounded, gradeScale),
+  };
 }

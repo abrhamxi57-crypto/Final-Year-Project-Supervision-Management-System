@@ -32,8 +32,46 @@ export function PlagiarismWorkspace() {
   const [notes, setNotes] = useState('');
   const [saving, setSaving] = useState(false);
   const [scanningExternal, setScanningExternal] = useState(false);
+  const [manualOpen, setManualOpen] = useState(false);
+  const [manualFile, setManualFile] = useState(null);
 
   const canRecord = user?.role === 'ADVISOR' || user?.role === 'DEPARTMENT_HEAD';
+  const isDeptHead = user?.role === 'DEPARTMENT_HEAD';
+
+  const handleManualFallbackSubmit = async (e) => {
+    e.preventDefault();
+    setSaving(true);
+    setBanner(null);
+    try {
+      const formData = new FormData();
+      formData.append('projectId', String(projectId));
+      formData.append('documentLabel', documentLabel.trim());
+      formData.append('checkDate', checkDate);
+      formData.append('similarityPercent', String(similarityPercent));
+      formData.append('reportReference', reportReference.trim());
+      formData.append('providerName', providerName.trim() || 'Manual Fallback (External Report)');
+      formData.append('visibleToStudents', String(visibleToStudents));
+      if (notes.trim()) formData.append('notes', notes.trim());
+      if (manualFile) formData.append('file', manualFile);
+
+      await apiClient.post('/plagiarism-checks/manual', formData, {
+        headers: { 'Content-Type': 'multipart/form-data' },
+      });
+      setManualOpen(false);
+      setManualFile(null);
+      setDocumentLabel('');
+      setNotes('');
+      setBanner({
+        kind: 'success',
+        text: 'Manual fallback plagiarism report recorded and flagged as MANUAL_FALLBACK (FR-104).',
+      });
+      await load();
+    } catch (err) {
+      setBanner({ kind: 'error', text: extractApiError(err) });
+    } finally {
+      setSaving(false);
+    }
+  };
 
   const load = async () => {
     try {
@@ -118,10 +156,22 @@ export function PlagiarismWorkspace() {
         subtitle={`External originality verification service log (BR-09). Institutional similarity limit: ≤ ${maxAllowed}%.`}
         action={
           canRecord && projects.length > 0 ? (
-            <button type="button" onClick={() => setOpen(true)} className="btn-primary text-xs sm:text-sm">
-              <Plus className="w-4 h-4" aria-hidden="true" />
-              <span>Record External Check</span>
-            </button>
+            <div className="flex flex-wrap items-center gap-2">
+              {isDeptHead && (
+                <button
+                  type="button"
+                  onClick={() => setManualOpen(true)}
+                  className="btn-secondary text-xs sm:text-sm"
+                >
+                  <Plus className="w-4 h-4" aria-hidden="true" />
+                  <span>Manual Fallback</span>
+                </button>
+              )}
+              <button type="button" onClick={() => setOpen(true)} className="btn-primary text-xs sm:text-sm">
+                <Plus className="w-4 h-4" aria-hidden="true" />
+                <span>Record External Check</span>
+              </button>
+            </div>
           ) : null
         }
       />
@@ -191,8 +241,13 @@ export function PlagiarismWorkspace() {
                     </td>
                     <td className="py-3.5 px-4 font-mono-tabular text-xs text-slate-700 dark:text-slate-300">
                       <div className="font-medium">{c.reportReference}</div>
-                      <div className="text-slate-500 dark:text-slate-400 font-sans">
-                        {c.providerName}
+                      <div className="text-slate-500 dark:text-slate-400 font-sans flex flex-wrap items-center gap-1.5 mt-0.5">
+                        <span>{c.providerName}</span>
+                        {c.entryMethod === 'MANUAL_FALLBACK' && (
+                          <span className="px-1.5 py-0.5 rounded bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 text-[10px] font-semibold">
+                            MANUAL
+                          </span>
+                        )}
                       </div>
                     </td>
                     <td className="py-3.5 px-5 text-xs text-slate-600 dark:text-slate-400">
@@ -375,6 +430,62 @@ export function PlagiarismWorkspace() {
             )}
             <button type="submit" disabled={saving || scanningExternal} className="btn-primary">
               {saving ? 'Recording...' : 'Save External Report'}
+            </button>
+          </div>
+        </form>
+      </Modal>
+
+      <Modal
+        open={manualOpen}
+        title="Manual Fallback Plagiarism Entry (FR-104)"
+        subtitle="Department Head fallback when the external plagiarism API is unavailable. Records are permanently flagged as MANUAL."
+        onClose={() => setManualOpen(false)}
+      >
+        <form onSubmit={handleManualFallbackSubmit} className="space-y-4">
+          <div>
+            <label htmlFor="man-proj" className="block text-sm font-medium text-slate-700 dark:text-slate-300">
+              Project
+            </label>
+            <select id="man-proj" value={projectId} onChange={(e) => setProjectId(e.target.value)} className="input-field mt-1">
+              {projects.map((p) => (
+                <option key={p.id} value={p.id}>
+                  {p.projectCode} — {p.title}
+                </option>
+              ))}
+            </select>
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label htmlFor="man-doc" className="block text-sm font-medium text-slate-700 dark:text-slate-300">
+                Document Label
+              </label>
+              <input id="man-doc" type="text" required value={documentLabel} onChange={(e) => setDocumentLabel(e.target.value)} className="input-field mt-1" />
+            </div>
+            <div>
+              <label htmlFor="man-pct" className="block text-sm font-medium text-slate-700 dark:text-slate-300">
+                Similarity (%)
+              </label>
+              <input id="man-pct" type="number" step="0.1" min={0} max={100} required value={similarityPercent} onChange={(e) => setSimilarityPercent(e.target.value)} className="input-field mt-1 font-mono-tabular" />
+            </div>
+          </div>
+          <div>
+            <label htmlFor="man-file" className="block text-sm font-medium text-slate-700 dark:text-slate-300">
+              Attached Originality Report (Optional PDF/DOCX)
+            </label>
+            <input id="man-file" type="file" accept=".pdf,.doc,.docx" onChange={(e) => setManualFile(e.target.files?.[0] ?? null)} className="input-field mt-1 text-xs" />
+          </div>
+          <div>
+            <label htmlFor="man-notes" className="block text-sm font-medium text-slate-700 dark:text-slate-300">
+              Justification Notes
+            </label>
+            <textarea id="man-notes" rows={2} value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Reason for manual fallback entry..." className="input-field mt-1" />
+          </div>
+          <div className="flex justify-end gap-2.5 pt-2">
+            <button type="button" onClick={() => setManualOpen(false)} className="btn-secondary">
+              Cancel
+            </button>
+            <button type="submit" disabled={saving} className="btn-primary">
+              {saving ? 'Saving...' : 'Record Manual Fallback'}
             </button>
           </div>
         </form>

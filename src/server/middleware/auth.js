@@ -61,6 +61,7 @@ async function hydrateAuthUser(userRow) {
     officeLocation: userRow.officeLocation,
     avatarUrl: userRow.avatarUrl ?? null,
     emailVerified: Boolean(userRow.emailVerified),
+    accountStatus: userRow.accountStatus || (userRow.isActive ? 'ACTIVE' : 'INACTIVE'),
     studentId,
     advisorId,
     examinerId,
@@ -107,7 +108,7 @@ export async function resolveAuthResultFromRequest(req) {
       .where(eq(users.id, decoded.userId))
       .limit(1);
 
-    if (rows.length > 0 && rows[0].isActive) {
+    if (rows.length > 0 && rows[0].isActive && rows[0].accountStatus !== 'INACTIVE') {
       return { user: await hydrateAuthUser(rows[0]), error: null };
     }
     return { user: null, error: null };
@@ -138,7 +139,7 @@ export async function resolveAuthResultFromRequest(req) {
       emailCheck.normalizedEmail,
       decodedFirebase.name
     );
-    if (!dbUser.isActive) {
+    if (!dbUser.isActive || dbUser.accountStatus === 'INACTIVE') {
       return {
         user: null,
         error: { status: 403, code: 'ACCOUNT_INACTIVE', message: 'This account is currently inactive.' },

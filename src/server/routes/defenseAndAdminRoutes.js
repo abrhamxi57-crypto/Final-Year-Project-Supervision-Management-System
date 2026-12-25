@@ -53,8 +53,11 @@ import {
   computeWeightedEvaluationScore,
   DEFAULT_SRS_GRADE_SCALE,
   DEFAULT_SRS_RUBRIC_CRITERIA,
+  formatDefaultDbuActorId,
   resolveLetterGradeFromScale,
   sanitizeDefenseForRole,
+  validateDbuActorId,
+  validateDbuInstitutionalEmail,
   validateDefenseSchedule,
   validateRubricWeights,
 } from '../../utils/domainRules.js';
@@ -208,16 +211,37 @@ defenseAndAdminRoutes.post(
       return res.status(400).json({ error: parsed.error.issues[0]?.message || 'Invalid examiner input.' });
     }
     try {
-      const email = parsed.data.email.trim().toLowerCase();
+      const emailCheck = validateDbuInstitutionalEmail(parsed.data.email);
+      if (!emailCheck.valid) {
+        return res.status(400).json({ error: emailCheck.reason });
+      }
+      const email = emailCheck.normalizedEmail;
+      const idCheck = parsed.data.staffNumber
+        ? validateDbuActorId(parsed.data.staffNumber)
+        : { valid: true, normalizedId: '' };
+      if (!idCheck.valid) {
+        return res.status(400).json({ error: idCheck.reason });
+      }
       const exists = await db.select().from(users).where(eq(users.email, email)).limit(1);
       if (exists.length > 0) {
         return res.status(409).json({ error: 'A user with this email already exists.' });
+      }
+      if (idCheck.normalizedId) {
+        const existingId = await db
+          .select({ id: users.id })
+          .from(users)
+          .where(eq(users.institutionalId, idCheck.normalizedId))
+          .limit(1);
+        if (existingId.length > 0) {
+          return res.status(409).json({ error: `Institutional ID "${idCheck.normalizedId}" is already registered.` });
+        }
       }
       const passwordHash = await bcrypt.hash(crypto.randomBytes(18).toString('base64url'), 10);
       const [u] = await db
         .insert(users)
         .values({
           uid: `local-${crypto.randomUUID()}`,
+          institutionalId: idCheck.normalizedId || null,
           email,
           passwordHash,
           fullName: parsed.data.fullName.trim(),
@@ -227,11 +251,17 @@ defenseAndAdminRoutes.post(
         })
         .returning();
 
+      const resolvedExaminerId = idCheck.normalizedId || formatDefaultDbuActorId(u.id);
+      if (!idCheck.normalizedId) {
+        await db.update(users).set({ institutionalId: resolvedExaminerId }).where(eq(users.id, u.id));
+        u.institutionalId = resolvedExaminerId;
+      }
+
       const [ex] = await db
         .insert(examiners)
         .values({
           userId: u.id,
-          staffNumber: parsed.data.staffNumber.trim().toUpperCase(),
+          staffNumber: resolvedExaminerId,
           affiliation: parsed.data.affiliation.trim(),
           specialization: parsed.data.specialization.trim(),
           isExternal: parsed.data.isExternal,

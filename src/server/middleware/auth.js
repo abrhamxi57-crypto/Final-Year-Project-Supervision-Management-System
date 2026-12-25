@@ -53,6 +53,7 @@ async function hydrateAuthUser(userRow) {
   return {
     id: userRow.id,
     uid: userRow.uid,
+    institutionalId: userRow.institutionalId ?? null,
     email: userRow.email,
     fullName: userRow.fullName,
     role: userRow.role,

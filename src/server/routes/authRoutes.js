@@ -36,9 +36,11 @@ import {
   saveAvatarBuffer,
 } from '../services/avatarStorageService.js';
 import {
+  formatDefaultDbuActorId,
   MAX_AVATAR_SIZE_BYTES,
   SELF_REGISTRATION_ROLES,
   validateAvatarFileMeta,
+  validateDbuActorId,
   validateDbuInstitutionalEmail,
   validateRegistrationPassword,
 } from '../../utils/domainRules.js';
@@ -150,6 +152,7 @@ const registerSchema = z.object({
   confirmPassword: z.string().min(1, 'Please confirm your password.').max(128),
   role: z.string().trim(),
   departmentId: z.coerce.number().int().positive().optional(),
+  institutionalId: z.string().trim().max(40).optional().nullable(),
   studentNumber: z.string().trim().max(40).optional().nullable(),
   staffNumber: z.string().trim().max(40).optional().nullable(),
   academicRank: z.string().trim().max(80).optional().nullable(),
@@ -194,14 +197,27 @@ authRoutes.post('/auth/register', async (req, res) => {
     return res.status(400).json({ error: passCheck.reason });
   }
 
-  const studentNumberNormalized = data.studentNumber ? data.studentNumber.trim().toUpperCase() : '';
-  if (role === 'STUDENT' && studentNumberNormalized.length < 3) {
-    return res.status(400).json({
-      error: 'Students must provide a valid Student ID (at least 3 characters).',
-    });
+  const rawProvidedId = (
+    data.institutionalId ||
+    data.studentNumber ||
+    data.staffNumber ||
+    ''
+  )
+    .trim()
+    .toUpperCase();
+
+  let explicitInstitutionalId = null;
+  if (role === 'STUDENT' || rawProvidedId) {
+    const idCheck = validateDbuActorId(rawProvidedId);
+    if (!idCheck.valid) {
+      return res.status(400).json({ error: idCheck.reason });
+    }
+    explicitInstitutionalId = idCheck.normalizedId;
   }
 
-  const staffNumberNormalized = data.staffNumber ? data.staffNumber.trim().toUpperCase() : '';
+  const studentNumberNormalized = role === 'STUDENT' ? explicitInstitutionalId : '';
+  const staffNumberNormalized =
+    role === 'ADVISOR' || role === 'EXAMINER' ? explicitInstitutionalId || '' : '';
 
   try {
     // Prevent duplicate @dbu.edu.et email registrations
@@ -214,6 +230,20 @@ authRoutes.post('/auth/register', async (req, res) => {
       return res.status(409).json({
         error: 'An account with this @dbu.edu.et email address already exists.',
       });
+    }
+
+    // Prevent duplicate institutional ID across all 4 roles
+    if (explicitInstitutionalId) {
+      const existingInst = await db
+        .select({ id: users.id })
+        .from(users)
+        .where(eq(users.institutionalId, explicitInstitutionalId))
+        .limit(1);
+      if (existingInst.length > 0) {
+        return res.status(409).json({
+          error: `Institutional ID "${explicitInstitutionalId}" is already registered.`,
+        });
+      }
     }
 
     // Prevent duplicate Student ID or explicit Staff ID
@@ -277,6 +307,7 @@ authRoutes.post('/auth/register', async (req, res) => {
         .insert(users)
         .values({
           uid: `reg-${crypto.randomUUID()}`,
+          institutionalId: explicitInstitutionalId,
           email,
           passwordHash,
           fullName: data.fullName.trim(),
@@ -287,10 +318,20 @@ authRoutes.post('/auth/register', async (req, res) => {
         })
         .returning();
 
+      const resolvedActorId =
+        explicitInstitutionalId || formatDefaultDbuActorId(insertedUser.id);
+      if (!explicitInstitutionalId) {
+        await tx
+          .update(users)
+          .set({ institutionalId: resolvedActorId })
+          .where(eq(users.id, insertedUser.id));
+        insertedUser.institutionalId = resolvedActorId;
+      }
+
       if (role === 'STUDENT') {
         await tx.insert(students).values({
           userId: insertedUser.id,
-          studentNumber: studentNumberNormalized,
+          studentNumber: resolvedActorId,
           academicYear: '2026-2027',
           program: `B.Sc. ${deptName}`,
           gpa: 3.0,
@@ -298,7 +339,7 @@ authRoutes.post('/auth/register', async (req, res) => {
       } else if (role === 'ADVISOR') {
         await tx.insert(advisors).values({
           userId: insertedUser.id,
-          staffNumber: staffNumberNormalized || `DBU-ADV-${insertedUser.id}`,
+          staffNumber: resolvedActorId,
           academicRank: data.academicRank?.trim() || 'Lecturer',
           specialization: data.specialization?.trim() || deptName,
           teachingCreditHours: 9,
@@ -307,7 +348,7 @@ authRoutes.post('/auth/register', async (req, res) => {
       } else if (role === 'EXAMINER') {
         await tx.insert(examiners).values({
           userId: insertedUser.id,
-          staffNumber: staffNumberNormalized || `DBU-EXM-${insertedUser.id}`,
+          staffNumber: resolvedActorId,
           affiliation: data.affiliation?.trim() || `Debre Berhan University — ${deptName}`,
           specialization: data.specialization?.trim() || deptName,
           isExternal: false,
@@ -344,6 +385,7 @@ authRoutes.post('/auth/register', async (req, res) => {
     const safeUser = {
       id: createdUser.id,
       uid: createdUser.uid,
+      institutionalId: createdUser.institutionalId ?? null,
       email: createdUser.email,
       fullName: createdUser.fullName,
       role: createdUser.role,

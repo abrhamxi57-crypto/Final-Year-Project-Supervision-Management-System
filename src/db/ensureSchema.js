@@ -197,5 +197,51 @@ export async function ensureSchemaUpgraded() {
 
     CREATE INDEX IF NOT EXISTS idx_rubric_criteria_dept ON rubric_criteria(department_id, sort_order);
     CREATE INDEX IF NOT EXISTS idx_grade_scales_dept ON grade_scales(department_id, sort_order);
+
+    -- Universal DBU170xxxx Institutional ID for all 4 roles
+    ALTER TABLE users
+      ADD COLUMN IF NOT EXISTS institutional_id text;
+
+    CREATE UNIQUE INDEX IF NOT EXISTS uq_users_institutional_id
+      ON users(institutional_id)
+      WHERE institutional_id IS NOT NULL;
+
+    UPDATE users
+    SET institutional_id = 'DBU170' || LPAD(id::text, 4, '0')
+    WHERE institutional_id IS NULL
+       OR institutional_id !~ '^DBU170[0-9]{4,6}$';
+
+    UPDATE students s
+    SET student_number = u.institutional_id
+    FROM users u
+    WHERE s.user_id = u.id
+      AND s.student_number !~ '^DBU170[0-9]{4,6}$';
+
+    UPDATE advisors a
+    SET staff_number = u.institutional_id
+    FROM users u
+    WHERE a.user_id = u.id
+      AND a.staff_number !~ '^DBU170[0-9]{4,6}$';
+
+    UPDATE examiners e
+    SET staff_number = u.institutional_id
+    FROM users u
+    WHERE e.user_id = u.id
+      AND e.staff_number !~ '^DBU170[0-9]{4,6}$';
+
+    -- Enforce strictly name@dbu.edu.et institutional emails at database level
+    DO $$ BEGIN
+      IF NOT EXISTS (
+        SELECT 1 FROM pg_constraint WHERE conname = 'chk_users_dbu_institutional_email'
+      ) THEN
+        IF NOT EXISTS (
+          SELECT 1 FROM users WHERE LOWER(email) !~ '^[a-z0-9]([a-z0-9._-]{0,62}[a-z0-9])?@dbu\.edu\.et$'
+        ) THEN
+          ALTER TABLE users
+            ADD CONSTRAINT chk_users_dbu_institutional_email
+            CHECK (LOWER(email) ~ '^[a-z0-9]([a-z0-9._-]{0,62}[a-z0-9])?@dbu\.edu\.et$');
+        END IF;
+      END IF;
+    END $$;
   `);
 }

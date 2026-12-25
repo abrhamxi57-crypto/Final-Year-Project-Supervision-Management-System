@@ -272,6 +272,14 @@ export function ProfilePage() {
         </div>
 
         <dl className="grid grid-cols-1 sm:grid-cols-2 gap-4 text-sm pt-4 border-t border-slate-200/80 dark:border-slate-800">
+          {user.institutionalId && (
+            <div className="rounded-lg bg-slate-50/80 dark:bg-slate-900/60 border border-slate-200/60 dark:border-slate-800 p-3.5">
+              <dt className="text-xs text-slate-500 dark:text-slate-400">Institutional ID</dt>
+              <dd className="mt-1 font-mono-tabular font-bold text-[#0b639c] dark:text-[#38bdf8]">
+                {user.institutionalId}
+              </dd>
+            </div>
+          )}
           <div className="rounded-lg bg-slate-50/80 dark:bg-slate-900/60 border border-slate-200/60 dark:border-slate-800 p-3.5">
             <dt className="text-xs text-slate-500 dark:text-slate-400">Department</dt>
             <dd className="mt-1 font-semibold text-[#0a2540] dark:text-white">

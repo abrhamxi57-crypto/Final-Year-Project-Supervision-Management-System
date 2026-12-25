@@ -51,7 +51,7 @@ export function AcademicNetworkMap({
               cx={x}
               cy={y}
               r={compact ? 1.5 : 1.9}
-              fill="rgba(220, 236, 236, 0.24)"
+              fill="rgba(186, 224, 255, 0.25)"
             />
           );
         })
@@ -63,7 +63,7 @@ export function AcademicNetworkMap({
           <path
             d="M 42 52 Q 108 8 176 58"
             fill="none"
-            stroke="#d49e2a"
+            stroke="#38bdf8"
             strokeWidth="1.5"
             strokeDasharray="3 3"
             opacity="0.9"
@@ -71,37 +71,37 @@ export function AcademicNetworkMap({
           <path
             d="M 56 72 Q 124 38 188 42"
             fill="none"
-            stroke="#e4b74d"
+            stroke="#ea5853"
             strokeWidth="1.2"
             strokeDasharray="2 3"
-            opacity="0.65"
+            opacity="0.72"
           />
-          <circle cx="42" cy="52" r="3.2" fill="#d49e2a" />
-          <circle cx="176" cy="58" r="3.2" fill="#d49e2a" />
-          <circle cx="109" cy="30" r="2.2" fill="#f7de9a" />
-          <circle cx="188" cy="42" r="2.5" fill="#d49e2a" opacity="0.8" />
+          <circle cx="42" cy="52" r="3.2" fill="#38bdf8" />
+          <circle cx="176" cy="58" r="3.2" fill="#ea5853" />
+          <circle cx="109" cy="30" r="2.2" fill="#ffffff" />
+          <circle cx="188" cy="42" r="2.5" fill="#38bdf8" opacity="0.85" />
         </>
       ) : (
         <>
           <path
             d="M 58 84 Q 160 12 262 94"
             fill="none"
-            stroke="#d49e2a"
+            stroke="#38bdf8"
             strokeWidth="2.2"
             strokeDasharray="4 4"
           />
           <path
             d="M 102 108 Q 178 58 262 94"
             fill="none"
-            stroke="rgba(230, 185, 78, 0.5)"
+            stroke="rgba(234, 88, 83, 0.58)"
             strokeWidth="1.4"
             strokeDasharray="3 4"
           />
-          <circle cx="58" cy="84" r="10" fill="rgba(212, 158, 42, 0.22)" />
-          <circle cx="58" cy="84" r="4.5" fill="#d49e2a" />
-          <circle cx="262" cy="94" r="10" fill="rgba(212, 158, 42, 0.22)" />
-          <circle cx="262" cy="94" r="4.5" fill="#d49e2a" />
-          <circle cx="160" cy="48" r="4" fill="#f8df96" />
+          <circle cx="58" cy="84" r="10" fill="rgba(56, 189, 248, 0.22)" />
+          <circle cx="58" cy="84" r="4.5" fill="#38bdf8" />
+          <circle cx="262" cy="94" r="10" fill="rgba(234, 88, 83, 0.24)" />
+          <circle cx="262" cy="94" r="4.5" fill="#ea5853" />
+          <circle cx="160" cy="48" r="4" fill="#ffffff" />
           <text
             x="58"
             y="108"
@@ -157,7 +157,7 @@ export function DashboardControlBar({
       {/* Row 1: Search route pill + reset circle + date pill + count pill */}
       <div className="grid grid-cols-1 lg:grid-cols-12 gap-3 items-center">
         <div className="lg:col-span-6 flex items-center gap-2 rounded-full bg-[var(--surface-muted)] pl-4 pr-2 py-2 min-w-0">
-          <Search className="w-4 h-4 text-[#3f5a5a] dark:text-[#dfb044] shrink-0" aria-hidden="true" />
+          <Search className="w-4 h-4 text-[#11173b] dark:text-[#38bdf8] shrink-0" aria-hidden="true" />
           <input
             type="search"
             value={searchValue}
@@ -171,7 +171,7 @@ export function DashboardControlBar({
             onClick={onSwapOrReset}
             title="Clear filter / refresh view"
             aria-label="Clear filter"
-            className="w-8 h-8 rounded-full bg-[#3f5a5a] hover:bg-[#324a4a] dark:bg-[#dfb044] dark:hover:bg-[#c9992e] text-white dark:text-[#152426] flex items-center justify-center shrink-0 transition-colors"
+            className="w-8 h-8 rounded-full bg-[#11173b] hover:bg-[#192254] dark:bg-[#38bdf8] dark:hover:bg-[#7dd3fc] text-white dark:text-[#080d28] flex items-center justify-center shrink-0 transition-colors"
           >
             <ArrowLeftRight className="w-3.5 h-3.5" aria-hidden="true" />
           </button>
@@ -181,17 +181,17 @@ export function DashboardControlBar({
         </div>
 
         <div className="lg:col-span-3 flex items-center gap-2.5 rounded-full bg-[var(--surface-muted)] px-4 py-2.5 text-[11px] font-semibold uppercase tracking-wider text-[var(--text-ink)]">
-          <Calendar className="w-4 h-4 text-[#3f5a5a] dark:text-[#dfb044] shrink-0" aria-hidden="true" />
+          <Calendar className="w-4 h-4 text-[#11173b] dark:text-[#38bdf8] shrink-0" aria-hidden="true" />
           <span className="truncate">{termLabel}</span>
         </div>
 
         <div className="lg:col-span-3 flex items-center gap-2.5 rounded-full bg-[var(--surface-muted)] px-4 py-2.5 text-[11px] font-semibold uppercase tracking-wider text-[var(--text-ink)]">
-          <Users className="w-4 h-4 text-[#3f5a5a] dark:text-[#dfb044] shrink-0" aria-hidden="true" />
+          <Users className="w-4 h-4 text-[#11173b] dark:text-[#38bdf8] shrink-0" aria-hidden="true" />
           <span className="truncate">{countLabel}</span>
         </div>
       </div>
 
-      {/* Row 2: Segmented dark-teal pills + secondary pill + warm gold primary CTA pill */}
+      {/* Row 2: Segmented midnight-navy pills + secondary pill + coral primary CTA pill */}
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="inline-flex flex-wrap items-center gap-1 rounded-full bg-[var(--surface-muted)] p-1">
           {modeTabs.map((tab) => {
@@ -203,7 +203,7 @@ export function DashboardControlBar({
                 onClick={() => onModeChange?.(tab.id)}
                 className={`px-4 py-2 rounded-full text-[11px] font-bold uppercase tracking-wider transition-all ${
                   active
-                    ? 'bg-[#3f5a5a] text-white shadow-xs dark:bg-[#2d4c4f]'
+                    ? 'bg-[#11173b] text-white shadow-xs dark:bg-[#38bdf8] dark:text-[#080d28]'
                     : 'text-[var(--text-secondary)] hover:text-[var(--text-ink)]'
                 }`}
               >
@@ -217,9 +217,9 @@ export function DashboardControlBar({
           {secondaryPillLabel && secondaryPillTo && (
             <Link
               to={secondaryPillTo}
-              className="inline-flex items-center gap-2 rounded-full bg-[var(--surface-muted)] hover:bg-[#d7e3e3] dark:hover:bg-[#315054] px-4 py-2.5 text-[11px] font-semibold uppercase tracking-wider text-[var(--text-ink)] transition-colors"
+              className="inline-flex items-center gap-2 rounded-full bg-[var(--surface-muted)] hover:bg-[#d6e2f2] dark:hover:bg-[#1f2b63] px-4 py-2.5 text-[11px] font-semibold uppercase tracking-wider text-[var(--text-ink)] transition-colors"
             >
-              <SlidersHorizontal className="w-3.5 h-3.5 text-[#3f5a5a] dark:text-[#dfb044]" aria-hidden="true" />
+              <SlidersHorizontal className="w-3.5 h-3.5 text-[#11173b] dark:text-[#38bdf8]" aria-hidden="true" />
               <span>{secondaryPillLabel}</span>
             </Link>
           )}
@@ -295,7 +295,7 @@ export function DashboardTicketCard({
       : highlightTone === 'danger'
       ? 'text-rose-600 dark:text-rose-400'
       : highlightTone === 'warning'
-      ? 'text-[#b58118] dark:text-[#dfb044]'
+      ? 'text-[#0b639c] dark:text-[#38bdf8]'
       : 'text-[var(--text-ink)]';
 
   return (
@@ -306,7 +306,7 @@ export function DashboardTicketCard({
           {avatarName ? (
             <UserAvatar name={avatarName} src={avatarSrc} size="lg" tone="blue" />
           ) : Icon ? (
-            <span className="w-11 h-11 rounded-full bg-[var(--surface-muted)] ring-1 ring-[var(--border-hairline)] text-[#3f5a5a] dark:text-[#dfb044] flex items-center justify-center shrink-0">
+            <span className="w-11 h-11 rounded-full bg-[var(--surface-muted)] ring-1 ring-[var(--border-hairline)] text-[#11173b] dark:text-[#38bdf8] flex items-center justify-center shrink-0">
               <Icon className="w-5 h-5" aria-hidden="true" />
             </span>
           ) : null}
@@ -341,7 +341,7 @@ export function DashboardTicketCard({
                 {middleTop}
               </div>
             )}
-            <div className="text-xs font-bold text-[#c6911e] dark:text-[#dfb044] truncate mt-0.5">
+            <div className="text-xs font-bold text-[#ea5853] dark:text-[#38bdf8] truncate mt-0.5">
               {middleMain}
             </div>
             {middleSub && (
@@ -392,7 +392,7 @@ export function DashboardTicketCard({
                   </span>
                 ))}
                 {members.length > 4 && (
-                  <span className="ml-2 text-[10px] font-bold text-[#c6911e] dark:text-[#dfb044]">
+                  <span className="ml-2 text-[10px] font-bold text-[#ea5853] dark:text-[#38bdf8]">
                     +{members.length - 4}
                   </span>
                 )}
@@ -442,7 +442,7 @@ export function DashboardInsightPanel({
             </div>
           </div>
 
-          <div className="pt-4 text-[10px] font-semibold uppercase tracking-widest text-[#e6bd5d] text-center">
+          <div className="pt-4 text-[10px] font-semibold uppercase tracking-widest text-[#38bdf8] text-center whitespace-nowrap">
             {middleStatus}
           </div>
 
@@ -472,7 +472,7 @@ export function DashboardInsightPanel({
                   onClick={() => onPillChange?.(pill.id)}
                   className={`px-3 py-1.5 rounded-full text-[10px] font-bold uppercase tracking-wider transition-all ${
                     active
-                      ? 'bg-[#d49e2a] text-white shadow-xs'
+                      ? 'bg-[#ea5853] text-white shadow-xs'
                       : 'text-white/75 hover:text-white hover:bg-white/10'
                   }`}
                 >
@@ -486,7 +486,7 @@ export function DashboardInsightPanel({
         <div className="space-y-3">
           <div className="flex items-center justify-between text-[10px] font-semibold uppercase tracking-widest text-white/70">
             <span>{gaugeLabel}</span>
-            <span className="font-mono-tabular text-[#f0c75e]">{clamped}%</span>
+            <span className="font-mono-tabular text-[#38bdf8]">{clamped}%</span>
           </div>
 
           {onGaugeChange ? (
@@ -502,11 +502,11 @@ export function DashboardInsightPanel({
           ) : (
             <div className="relative h-1.5 w-full rounded-full bg-white/20">
               <div
-                className="absolute inset-y-0 left-0 rounded-full bg-[#d49e2a] transition-all duration-500"
+                className="absolute inset-y-0 left-0 rounded-full bg-gradient-to-r from-[#38bdf8] to-[#ea5853] transition-all duration-500"
                 style={{ width: `${clamped}%` }}
               />
               <span
-                className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-3.5 h-3.5 rounded-full bg-[#d49e2a] ring-2 ring-[#f7e4ad] shadow-md transition-all duration-500"
+                className="absolute top-1/2 -translate-y-1/2 -translate-x-1/2 w-3.5 h-3.5 rounded-full bg-[#38bdf8] ring-2 ring-white shadow-md transition-all duration-500"
                 style={{ left: `${clamped}%` }}
                 aria-hidden="true"
               />
@@ -514,10 +514,10 @@ export function DashboardInsightPanel({
           )}
 
           <div className="flex items-center justify-between gap-2 pt-1">
-            <span className="px-3 py-1 rounded-full bg-[#d49e2a] text-white text-[10px] font-bold font-mono-tabular">
+            <span className="px-3 py-1 rounded-full bg-[#ea5853] text-white text-[10px] font-bold font-mono-tabular">
               {gaugeMinLabel}
             </span>
-            <span className="px-3 py-1 rounded-full bg-[#d49e2a] text-white text-[10px] font-bold font-mono-tabular">
+            <span className="px-3 py-1 rounded-full bg-[#38bdf8] text-[#080d28] text-[10px] font-bold font-mono-tabular">
               {gaugeMaxLabel}
             </span>
           </div>

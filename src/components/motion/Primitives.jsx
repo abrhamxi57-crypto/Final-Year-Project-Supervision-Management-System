@@ -486,8 +486,31 @@ export function useLiveClock() {
   return formatLiveClock(now);
 }
 
-export function LiveClockChip({ className = '', onBlue = false }) {
+export function LiveClockChip({ className = '', onBlue = false, stacked = false }) {
   const { time, dateLabel } = useLiveClock();
+  if (stacked) {
+    return (
+      <div
+        className={`flex flex-col items-end justify-center leading-tight rounded-xl border backdrop-blur-md px-3 py-1.5 ${
+          onBlue
+            ? 'border-white/30 bg-white/15 text-white'
+            : 'border-[var(--border-hairline)] bg-[var(--surface-elevated)] text-[var(--text-ink)]'
+        } ${className}`}
+      >
+        <span className="text-[11px] font-mono-tabular font-bold whitespace-nowrap">
+          {time}
+        </span>
+        <span
+          className={`text-[9.5px] font-medium whitespace-nowrap ${
+            onBlue ? 'text-white/80' : 'text-[var(--text-secondary)]'
+          }`}
+        >
+          {dateLabel}
+        </span>
+      </div>
+    );
+  }
+
   return (
     <div
       className={`inline-flex items-center gap-3 rounded-[0.875rem] border backdrop-blur-md px-3.5 py-2 text-xs ${

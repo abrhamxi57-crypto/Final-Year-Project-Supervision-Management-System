@@ -136,10 +136,10 @@ export function GlobalSearchBar() {
   };
 
   return (
-    <div ref={containerRef} className="relative flex-1 max-w-lg">
-      {/* Connected [ 🔍 Search | Category v ] Bar harmonized with slate-teal & gold theme */}
-      <div className="flex items-stretch h-10 rounded-full overflow-visible shadow-[0_1px_4px_rgba(31,52,52,0.06)]">
-        <div className="relative flex-1 flex items-center bg-[var(--surface-elevated)] border border-r-0 border-[var(--border-hairline)] rounded-l-full focus-within:border-[#d49e2a] transition-colors">
+    <div ref={containerRef} className="relative flex-1 max-w-3xl">
+      {/* Connected [ 🔍 Search | Category v ] Bar matching landing navy/coral palette */}
+      <div className="flex items-stretch h-10 rounded-full overflow-visible shadow-[0_1px_4px_rgba(17,23,59,0.08)]">
+        <div className="relative flex-1 flex items-center bg-[var(--surface-elevated)] border border-r-0 border-[var(--border-hairline)] rounded-l-full focus-within:border-[#38bdf8] transition-colors">
           <Search
             className="w-4 h-4 text-[var(--text-secondary)] ml-3.5 shrink-0 pointer-events-none"
             aria-hidden="true"
@@ -174,14 +174,14 @@ export function GlobalSearchBar() {
           )}
         </div>
 
-        {/* Connected Slate-Teal Category Selector */}
+        {/* Connected Midnight-Navy Category Selector */}
         <div className="relative shrink-0">
           <button
             type="button"
             onClick={() => setCategoryOpen((v) => !v)}
             aria-expanded={categoryOpen}
             aria-haspopup="listbox"
-            className="h-full px-3.5 sm:px-4 rounded-r-full bg-[#3f5a5a] hover:bg-[#324a4a] dark:bg-[#d49e2a] dark:hover:bg-[#bc891e] text-white dark:text-[#152426] text-[11px] font-bold uppercase tracking-wider inline-flex items-center gap-1.5 transition-all whitespace-nowrap"
+            className="h-full px-3.5 sm:px-4 rounded-r-full bg-[#11173b] hover:bg-[#192254] dark:bg-[#ea5853] dark:hover:bg-[#f06d68] text-white text-[11px] font-bold uppercase tracking-wider inline-flex items-center gap-1.5 transition-all whitespace-nowrap"
           >
             <span>{selectedCategoryLabel}</span>
             <ChevronDown

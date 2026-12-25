@@ -1,15 +1,11 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
 import {
-  AlertTriangle,
   ArrowUpRight,
-  BarChart3,
   Bell,
   Calendar,
   CalendarClock,
-  CheckCircle2,
   FileText,
-  FolderKanban,
   Settings,
   ShieldAlert,
   ShieldCheck,
@@ -27,53 +23,38 @@ import {
 } from 'recharts';
 import { apiClient, extractApiError } from '../../services/apiClient';
 import { useTheme } from '../../context/ThemeContext';
-import { useAuth } from '../../context/AuthContext';
-import {
-  AlertBanner,
-  DashboardEntityCard,
-  LoadingRows,
-  Modal,
-  PageHeader,
-  SummaryMetricStrip,
-} from '../../components/ui';
+import { EmptyState, Modal } from '../../components/ui';
 import {
   DeadlineStatusBadge,
   ProjectHealthCard,
 } from '../../components/shared/ProjectHealthWidgets';
-import { RoleHeroBanner } from '../../components/motion/Scene3D';
-import { ProjectLifecycle3D } from '../../components/3d/ProjectLifecycle3D';
-import { ProgressRing3D } from '../../components/3d/DataVisual3D';
-import { BrandedLoader, ErrorStateCard } from '../../components/3d/StateVisuals';
 import {
-  MagneticButton,
-  Reveal,
-  ScrollStagger,
-  ScrollStaggerItem,
-} from '../../components/motion/Primitives';
-import { DBU_MEDIA } from '../../constants/media';
+  DashboardControlBar,
+  DashboardInsightPanel,
+  DashboardSectionHeader,
+  DashboardTicketCard,
+} from '../../components/shared/UnifiedDashboardShell';
+import { BrandedLoader, ErrorStateCard } from '../../components/3d/StateVisuals';
+import { Reveal } from '../../components/motion/Primitives';
 import { formatRelativeTime, resolveNotificationEntityRoute } from '../../utils/navigationHelpers';
 import { PROJECT_STATUS_LABELS } from '../../utils/domainRules';
 
-function ChartTooltip({
-  active,
-  payload,
-  label,
-}) {
+function ChartTooltip({ active, payload, label }) {
   if (!active || !payload || payload.length === 0) return null;
   return (
-    <div className="bg-white/95 dark:bg-slate-900/95 backdrop-blur-xs border border-slate-200 dark:border-slate-700 rounded-xl shadow-lg px-3.5 py-2.5 text-xs">
-      <div className="font-semibold text-slate-800 dark:text-white mb-1.5">{label}</div>
+    <div className="bg-[var(--surface-elevated)] border border-[var(--border-hairline)] rounded-xl shadow-lg px-3.5 py-2.5 text-xs">
+      <div className="font-semibold text-[var(--text-ink)] mb-1.5">{label}</div>
       <div className="space-y-1">
         {payload.map((entry, idx) => (
           <div key={idx} className="flex items-center justify-between gap-4">
-            <span className="flex items-center gap-1.5 text-slate-600 dark:text-slate-300">
+            <span className="flex items-center gap-1.5 text-[var(--text-secondary)]">
               <span
                 className="w-2 h-2 rounded-full shrink-0"
-                style={{ backgroundColor: entry.color || '#1a7cf2' }}
+                style={{ backgroundColor: entry.color || '#d49e2a' }}
               />
               <span>{entry.name}</span>
             </span>
-            <span className="font-mono-tabular font-semibold text-slate-800 dark:text-white">
+            <span className="font-mono-tabular font-semibold text-[var(--text-ink)]">
               {entry.value}
             </span>
           </div>
@@ -85,7 +66,6 @@ function ChartTooltip({
 
 export function AdminDashboard() {
   const { theme } = useTheme();
-  const { user } = useAuth();
   const isDark = theme === 'dark';
   const navigate = useNavigate();
 
@@ -107,6 +87,7 @@ export function AdminDashboard() {
   const [notifications, setNotifications] = useState([]);
   const [defenses, setDefenses] = useState([]);
 
+  const [search, setSearch] = useState('');
   const [healthFilter, setHealthFilter] = useState('ALL');
   const [selectedHealth, setSelectedHealth] = useState(null);
   const [loading, setLoading] = useState(true);
@@ -146,12 +127,7 @@ export function AdminDashboard() {
   }, []);
 
   if (loading) {
-    return (
-      <div className="space-y-6">
-        <PageHeader title="Department Overview" />
-        <BrandedLoader label="Loading department command hub..." />
-      </div>
-    );
+    return <BrandedLoader label="Loading department command hub..." />;
   }
 
   if (error || !summary) {
@@ -167,18 +143,30 @@ export function AdminDashboard() {
   const projectMap = new Map(projects.map((p) => [p.id, p]));
   const healthMap = new Map(healthAssessments.map((h) => [h.projectId, h]));
 
-  const filteredCards = projects.filter((p) => {
+  const q = search.trim().toLowerCase();
+  const filteredProjects = projects.filter((p) => {
     const risk = healthMap.get(p.id)?.riskLevel ?? 'LOW';
-    if (healthFilter === 'on_track') return risk === 'LOW';
-    if (healthFilter === 'attention') return risk === 'MEDIUM';
-    if (healthFilter === 'at_risk') return risk === 'HIGH' || risk === 'CRITICAL';
-    return true;
+    const filterMatch =
+      healthFilter === 'on_track'
+        ? risk === 'LOW'
+        : healthFilter === 'attention'
+        ? risk === 'MEDIUM'
+        : healthFilter === 'at_risk'
+        ? risk === 'HIGH' || risk === 'CRITICAL'
+        : true;
+    const textMatch =
+      !q ||
+      `${p.title} ${p.projectCode} ${p.teamName} ${p.departmentCode} ${p.advisor?.fullName ?? ''}`
+        .toLowerCase()
+        .includes(q);
+    return filterMatch && textMatch;
   });
 
+  const onTrackPct =
+    projects.length > 0 ? Math.round((healthSummary.onTrack / projects.length) * 100) : 100;
+
   const statusChartData = summary.statusBreakdown.map((item) => ({
-    name:
-      (PROJECT_STATUS_LABELS)[item.status] ??
-      item.status,
+    name: PROJECT_STATUS_LABELS[item.status] ?? item.status,
     count: item.count,
   }));
 
@@ -192,203 +180,116 @@ export function AdminDashboard() {
     {
       to: '/admin/teams',
       icon: Users,
-      accent: 'bg-sky-50 dark:bg-sky-950/60 text-sky-600 dark:text-sky-300',
       title: 'Form Project Team',
       desc: 'Group 3–4 unassigned students (BR-01)',
     },
     {
       to: '/admin/proposals',
       icon: FileText,
-      accent: 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-600 dark:text-emerald-300',
       title: 'Review Proposals',
       desc: 'Approve titles with revision tracking',
     },
     {
       to: '/admin/examiners',
       icon: ShieldCheck,
-      accent: 'bg-blue-50 dark:bg-blue-950/60 text-[#1a7cf2] dark:text-blue-300',
       title: 'Assign Examiners',
       desc: 'Confidential panel assignments (BR-06)',
     },
     {
       to: '/admin/settings',
       icon: Settings,
-      accent: 'bg-amber-50 dark:bg-amber-950/60 text-amber-600 dark:text-amber-300',
       title: 'Policy Settings',
       desc: 'Thresholds & warning schedules',
     },
   ];
 
-  const gridStroke = isDark ? 'rgba(148, 163, 184, 0.12)' : '#f1f5f9';
-  const tickColor = isDark ? '#94a3b8' : '#64748b';
-
-  const stageCounts = [
-    projects.filter((p) => p.status.includes('PROPOSAL')).length,
-    projects.filter((p) => p.status === 'ADVISOR_ASSIGNED').length,
-    projects.filter((p) => p.status === 'IN_PROGRESS' || p.status === 'REVISION_REQUIRED').length,
-    projects.filter((p) => p.status.includes('QUALIFIED')).length,
-    projects.filter((p) => p.status.includes('DEFENSE') || p.status === 'COMPLETED').length,
-  ];
-  const onTrackPct = projects.length > 0 ? Math.round((healthSummary.onTrack / projects.length) * 100) : 100;
+  const gridStroke = isDark ? 'rgba(180, 212, 212, 0.12)' : '#e6eeee';
+  const tickColor = isDark ? '#9fb5b5' : '#5c7070';
 
   return (
-    <div className="space-y-7">
-      <PageHeader
-        title="Department Overview"
-        action={
-          <div className="flex flex-wrap items-center gap-2.5">
-            <MagneticButton>
-              <Link to="/admin/defenses" className="btn-primary text-xs sm:text-sm">
-                <Calendar className="w-4 h-4" aria-hidden="true" />
-                <span>Schedule Defense</span>
-              </Link>
-            </MagneticButton>
-            <Link to="/admin/analytics" className="btn-secondary text-xs sm:text-sm">
-              <BarChart3 className="w-4 h-4" aria-hidden="true" />
-              <span>Analytics</span>
+    <div className="space-y-5">
+      {/* Unified 2-Row Top White Control Bar */}
+      <DashboardControlBar
+        searchValue={search}
+        onSearchChange={setSearch}
+        searchPlaceholder="Search projects, teams, advisors, or codes..."
+        onSwapOrReset={() => {
+          setSearch('');
+          setHealthFilter('ALL');
+        }}
+        contextLabel="School of Computing"
+        dateLabel={`${s.scheduledDefenses} SCHEDULED DEFENSES`}
+        countLabel={`${s.totalStudents} STUDENTS · ${s.totalTeams} TEAMS`}
+        modeTabs={[
+          { id: 'ALL', label: `All (${projects.length})` },
+          { id: 'on_track', label: `On Track (${healthSummary.onTrack})` },
+          { id: 'attention', label: `Attention (${healthSummary.attention})` },
+          { id: 'at_risk', label: `At Risk (${healthSummary.atRisk})` },
+        ]}
+        activeMode={healthFilter}
+        onModeChange={setHealthFilter}
+        secondaryPillLabel="Analytics"
+        secondaryPillTo="/admin/analytics"
+        ctaLabel="Schedule Defense"
+        ctaTo="/admin/defenses"
+      />
+
+      {/* Section Title Row */}
+      <DashboardSectionHeader
+        title="Active Projects"
+        count={filteredProjects.length}
+        rightActions={
+          <>
+            <Link
+              to="/admin/advisors"
+              className="rounded-full bg-[var(--surface-elevated)] border border-[var(--border-hairline)] px-4 py-1.5 text-[10px] font-bold uppercase tracking-wider text-[var(--text-ink)] hover:border-[#d49e2a] transition-colors shadow-xs"
+            >
+              Advisors ({advisors.length})
             </Link>
-          </div>
+            <Link
+              to="/admin/projects"
+              className="rounded-full bg-[var(--surface-elevated)] border border-[var(--border-hairline)] px-4 py-1.5 text-[10px] font-bold uppercase tracking-wider text-[var(--text-ink)] hover:border-[#d49e2a] transition-colors shadow-xs"
+            >
+              All Projects
+            </Link>
+          </>
         }
       />
 
-      <RoleHeroBanner
-        eyebrow="Department Command · School of Computing"
-        userName={user?.fullName}
-        title="Final-Year Project Portfolio & Governance Hub"
-        subtitle="Monitor early-warning project health, advisor credit-hour workload limits, and conflict-free defense readiness across all active undergraduate teams."
-        imageSrc={DBU_MEDIA.campusBuilding.src}
-        imageAlt={DBU_MEDIA.campusBuilding.alt}
-        imageBadge={`${s.activeProjects} Active Projects · ${s.totalStudents} Students`}
-      />
-
-      {/* 3D Lifecycle Pipeline & Portfolio Health Ring */}
-      <Reveal delay={0.04}>
-        <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-stretch">
-          <div className="xl:col-span-8">
-            <ProjectLifecycle3D
-              counts={stageCounts}
-              activeIndex={2}
-              title="Department Project Pipeline"
+      {/* Signature 68% / 32% Split Grid */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+        <div className="lg:col-span-8 space-y-3.5">
+          {filteredProjects.length === 0 ? (
+            <EmptyState
+              title="No matching projects"
+              description="Try clearing your search or switching health filters."
             />
-          </div>
-          <div className="xl:col-span-4 card-surface surface-3d p-5 sm:p-6 flex flex-col justify-center">
-            <ProgressRing3D
-              value={onTrackPct}
-              label="Portfolio On Track"
-              sublabel={`${healthSummary.onTrack} of ${projects.length} active projects progressing within schedule bounds.`}
-            />
-          </div>
-        </div>
-      </Reveal>
+          ) : (
+            filteredProjects.map((p) => {
+              const hc = healthMap.get(p.id);
+              const riskLevel = hc?.riskLevel ?? 'LOW';
+              const riskTone =
+                riskLevel === 'CRITICAL' || riskLevel === 'HIGH'
+                  ? 'danger'
+                  : riskLevel === 'MEDIUM'
+                  ? 'warning'
+                  : 'positive';
 
-      {/* Wide Unified Summary Strip matching Boardash Top Panel */}
-      <Reveal delay={0.08}>
-        <SummaryMetricStrip
-          items={[
-            {
-              label: 'Active Projects',
-              value: s.activeProjects,
-              suffix: `${s.totalTeams} Teams`,
-              icon: FolderKanban,
-              onClick: () => setHealthFilter('ALL'),
-              active: healthFilter === 'ALL',
-            },
-            {
-              label: 'On Track',
-              value: healthSummary.onTrack,
-              suffix: 'Healthy',
-              icon: CheckCircle2,
-              tone: 'positive',
-              onClick: () => setHealthFilter('on_track'),
-              active: healthFilter === 'on_track',
-            },
-            {
-              label: 'At Risk & Attention',
-              value: healthSummary.atRisk + healthSummary.attention,
-              suffix: `${healthSummary.atRisk} High Risk`,
-              icon: AlertTriangle,
-              tone: healthSummary.atRisk > 0 ? 'danger' : 'warning',
-              onClick: () => setHealthFilter('at_risk'),
-              active: healthFilter === 'at_risk',
-            },
-            {
-              label: 'Scheduled Defenses',
-              value: s.scheduledDefenses,
-              suffix: `${s.qualifiedForDefense} Qualified`,
-              icon: Calendar,
-            },
-          ]}
-        />
-      </Reveal>
-
-      {/* Section Subheader + Interactive Filter Tabs + 3-Column Boardash Cards Grid */}
-      <div className="space-y-4">
-        <Reveal>
-          <div className="flex flex-wrap items-center justify-between gap-3">
-            <div className="flex items-center gap-2.5">
-              <h2 className="text-sm font-semibold text-slate-600 dark:text-slate-300">
-                Active Projects — {filteredCards.length} Project{filteredCards.length === 1 ? '' : 's'}
-              </h2>
-            </div>
-
-            <div className="flex flex-wrap items-center gap-1.5 text-xs">
-              {[
-                { id: 'ALL', label: `All (${projects.length})` },
-                { id: 'on_track', label: `On Track (${healthSummary.onTrack})` },
-                { id: 'attention', label: `Attention (${healthSummary.attention})` },
-                { id: 'at_risk', label: `At Risk (${healthSummary.atRisk})` },
-              ].map((pill) => (
-                <button
-                  key={pill.id}
-                  type="button"
-                  onClick={() => setHealthFilter(pill.id)}
-                  className={`px-3 py-1 rounded-full font-medium transition-colors ${
-                    healthFilter === pill.id
-                      ? 'bg-[#1a7cf2] text-white'
-                      : 'bg-white dark:bg-slate-800 border border-slate-200/80 dark:border-slate-700 text-slate-600 dark:text-slate-300 hover:bg-slate-50 dark:hover:bg-slate-700'
-                  }`}
-                >
-                  {pill.label}
-                </button>
-              ))}
-            </div>
-          </div>
-        </Reveal>
-
-        <ScrollStagger className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
-          {filteredCards.map((p) => {
-            const hc = healthMap.get(p.id);
-            const riskLevel = hc?.riskLevel ?? 'LOW';
-            const riskStat =
-              riskLevel === 'CRITICAL'
-                ? { label: 'Critical Risk', tone: 'rose' }
-                : riskLevel === 'HIGH'
-                ? { label: 'High Risk', tone: 'rose' }
-                : riskLevel === 'MEDIUM'
-                ? { label: 'Needs Attention', tone: 'amber' }
-                : { label: 'On Track', tone: 'emerald' };
-
-            return (
-              <ScrollStaggerItem key={p.id} className="h-full">
-                <DashboardEntityCard
-                  title={p.title}
-                  subtitle={p.advisor?.email ?? 'Advisor Assignment Pending'}
-                  meta={`${p.projectCode} · ${p.teamName} (${p.departmentCode})`}
+              return (
+                <DashboardTicketCard
+                  key={p.id}
                   avatarName={p.teamName}
-                  avatarTone={
-                    riskLevel === 'HIGH' || riskLevel === 'CRITICAL'
-                      ? 'amber'
-                      : riskLevel === 'MEDIUM'
-                      ? 'indigo'
-                      : 'blue'
-                  }
-                  leftStat={{
-                    label: `${p.progressPercentage}% Complete`,
-                    tone: 'blue',
-                  }}
-                  rightStat={riskStat}
-                  members={p.members.map((m) => m.fullName)}
-                  actionLabel="View Details"
+                  badgeText={p.departmentCode || 'FYP'}
+                  leftCode={p.projectCode}
+                  leftSub={p.teamName}
+                  middleTop={`${p.progressPercentage}% COMPLETE`}
+                  middleMain={riskLevel === 'LOW' ? 'ON TRACK' : `${riskLevel} RISK`}
+                  middleSub={p.status.replace(/_/g, ' ')}
+                  rightCode={p.defenseQualificationStatus === 'QUALIFIED' ? 'QUALIFIED' : 'ACTIVE'}
+                  rightSub={p.advisor?.fullName ?? 'Unassigned'}
+                  highlightValue={`${p.progressPercentage}%`}
+                  highlightTone={riskTone}
+                  actionLabel="VIEW DETAILS"
                   onAction={() => {
                     if (hc) {
                       setSelectedHealth(hc);
@@ -396,291 +297,312 @@ export function AdminDashboard() {
                       navigate('/admin/projects');
                     }
                   }}
+                  members={p.members.map((m) => m.fullName)}
+                  footerRight={p.title}
                 />
-              </ScrollStaggerItem>
-            );
-          })}
-        </ScrollStagger>
+              );
+            })
+          )}
+        </div>
+
+        <div className="lg:col-span-4">
+          <DashboardInsightPanel
+            fromTopLabel="FROM"
+            fromCode="PROP"
+            middleStatus={`${s.activeProjects} ACTIVE`}
+            toTopLabel="TO"
+            toCode="DEFENSE"
+            filterPills={[
+              { id: 'ALL', label: 'All' },
+              { id: 'on_track', label: 'Healthy' },
+              { id: 'at_risk', label: 'At Risk' },
+            ]}
+            activePill={healthFilter === 'attention' ? 'at_risk' : healthFilter}
+            onPillChange={setHealthFilter}
+            gaugeLabel="PORTFOLIO ON TRACK"
+            gaugeValue={onTrackPct}
+            gaugeMinLabel={`${healthSummary.onTrack} HEALTHY`}
+            gaugeMaxLabel={`${healthSummary.atRisk} AT RISK`}
+            footerNote={`${s.qualifiedForDefense} qualified for defense · ${s.scheduledDefenses} defense session(s) scheduled across 5 School of Computing departments.`}
+          />
+        </div>
       </div>
 
-      {/* Upcoming Deadlines + Recent Notifications + Defense Schedule */}
+      {/* Supporting Deadlines + Notifications + Defense Schedule */}
       <Reveal>
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        <div className="lg:col-span-5 card-surface p-6 space-y-4">
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2">
-              <CalendarClock className="w-4 h-4 text-[#1a7cf2]" aria-hidden="true" />
-              <h2 className="text-sm font-bold text-slate-800 dark:text-white">
-                Upcoming Deadlines
-              </h2>
+          <div className="lg:col-span-5 bg-[var(--surface-elevated)] rounded-[20px] p-5 border border-[var(--border-hairline)] shadow-[var(--shadow-card)] space-y-3.5">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <CalendarClock className="w-4 h-4 text-[#d49e2a]" aria-hidden="true" />
+                <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--text-ink)]">
+                  Upcoming Deadlines
+                </h3>
+              </div>
+              <Link
+                to="/admin/milestones"
+                className="text-[11px] font-bold text-[#c6911e] dark:text-[#dfb044] hover:underline"
+              >
+                View all →
+              </Link>
             </div>
-            <Link
-              to="/admin/milestones"
-              className="text-xs font-semibold text-[#1a7cf2] dark:text-blue-400 hover:underline"
-            >
-              View all →
-            </Link>
-          </div>
-          {deadlines.length === 0 ? (
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              No pending milestone deadlines across active teams.
-            </p>
-          ) : (
-            <div className="divide-y divide-slate-100 dark:divide-slate-800">
-              {deadlines.slice(0, 4).map((d) => (
-                <div key={d.id} className="py-2.5 first:pt-0 last:pb-0 flex items-center justify-between gap-3">
-                  <div className="min-w-0">
-                    <div className="text-xs font-semibold text-slate-800 dark:text-white truncate">
-                      {d.projectCode} · {d.title}
+            {deadlines.length === 0 ? (
+              <p className="text-xs text-[var(--text-secondary)]">
+                No pending milestone deadlines across active teams.
+              </p>
+            ) : (
+              <div className="divide-y divide-[var(--border-hairline)]">
+                {deadlines.slice(0, 4).map((d) => (
+                  <div key={d.id} className="py-2.5 first:pt-0 last:pb-0 flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="text-xs font-semibold text-[var(--text-ink)] truncate">
+                        {d.projectCode} · {d.title}
+                      </div>
+                      <div className="text-[11px] font-mono-tabular text-[var(--text-secondary)]">
+                        Due {d.dueDate} · {d.teamName}
+                      </div>
                     </div>
-                    <div className="text-[11px] font-mono-tabular text-slate-400">
-                      Due {d.dueDate} · {d.teamName}
-                    </div>
+                    <DeadlineStatusBadge status={d.deadlineStatus} daysRemaining={d.daysRemaining} />
                   </div>
-                  <DeadlineStatusBadge status={d.deadlineStatus} daysRemaining={d.daysRemaining} />
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
+                ))}
+              </div>
+            )}
+          </div>
 
-        <div className="lg:col-span-4 card-surface p-6 space-y-4">
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2">
-              <Bell className="w-4 h-4 text-[#1a7cf2]" aria-hidden="true" />
-              <h2 className="text-sm font-bold text-slate-800 dark:text-white">
-                Recent Notifications
-              </h2>
+          <div className="lg:col-span-4 bg-[var(--surface-elevated)] rounded-[20px] p-5 border border-[var(--border-hairline)] shadow-[var(--shadow-card)] space-y-3.5">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <Bell className="w-4 h-4 text-[#d49e2a]" aria-hidden="true" />
+                <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--text-ink)]">
+                  Recent Notifications
+                </h3>
+              </div>
+              <Link
+                to="/admin/notifications"
+                className="text-[11px] font-bold text-[#c6911e] dark:text-[#dfb044] hover:underline"
+              >
+                Center →
+              </Link>
             </div>
-            <Link
-              to="/admin/notifications"
-              className="text-xs font-semibold text-[#1a7cf2] dark:text-blue-400 hover:underline"
-            >
-              Center →
-            </Link>
+            {notifications.length === 0 ? (
+              <p className="text-xs text-[var(--text-secondary)]">No recent alerts.</p>
+            ) : (
+              <div className="divide-y divide-[var(--border-hairline)]">
+                {notifications.slice(0, 4).map((n) => (
+                  <button
+                    key={n.id}
+                    type="button"
+                    onClick={() => navigate(resolveNotificationEntityRoute('DEPARTMENT_HEAD', n.relatedEntityType))}
+                    className="w-full py-2.5 first:pt-0 last:pb-0 flex items-start gap-2.5 text-left hover:opacity-80"
+                  >
+                    <span
+                      className={`mt-1.5 w-2 h-2 rounded-full shrink-0 ${
+                        n.isRead ? 'bg-slate-300 dark:bg-slate-600' : 'bg-[#d49e2a]'
+                      }`}
+                    />
+                    <div className="min-w-0">
+                      <div className="text-xs font-semibold text-[var(--text-ink)] truncate">
+                        {n.title}
+                      </div>
+                      <div className="text-[11px] font-mono-tabular text-[var(--text-secondary)]">
+                        {formatRelativeTime(n.createdAt)}
+                      </div>
+                    </div>
+                  </button>
+                ))}
+              </div>
+            )}
           </div>
-          {notifications.length === 0 ? (
-            <p className="text-xs text-slate-500 dark:text-slate-400">No recent alerts.</p>
-          ) : (
-            <div className="divide-y divide-slate-100 dark:divide-slate-800">
-              {notifications.slice(0, 4).map((n) => (
-                <button
-                  key={n.id}
-                  type="button"
-                  onClick={() => navigate(resolveNotificationEntityRoute('DEPARTMENT_HEAD', n.relatedEntityType))}
-                  className="w-full py-2.5 first:pt-0 last:pb-0 flex items-start gap-2.5 text-left hover:opacity-80"
-                >
-                  <span
-                    className={`mt-1.5 w-2 h-2 rounded-full shrink-0 ${
-                      n.isRead ? 'bg-slate-300 dark:bg-slate-700' : 'bg-[#1a7cf2]'
-                    }`}
-                  />
-                  <div className="min-w-0">
-                    <div className="text-xs font-semibold text-slate-800 dark:text-white truncate">
-                      {n.title}
-                    </div>
-                    <div className="text-[11px] font-mono-tabular text-slate-400">
-                      {formatRelativeTime(n.createdAt)}
-                    </div>
-                  </div>
-                </button>
-              ))}
-            </div>
-          )}
-        </div>
 
-        <div className="lg:col-span-3 card-surface p-6 space-y-4">
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2">
-              <Calendar className="w-4 h-4 text-[#1a7cf2]" aria-hidden="true" />
-              <h2 className="text-sm font-bold text-slate-800 dark:text-white">
-                Defense Schedule
-              </h2>
+          <div className="lg:col-span-3 bg-[var(--surface-elevated)] rounded-[20px] p-5 border border-[var(--border-hairline)] shadow-[var(--shadow-card)] space-y-3.5">
+            <div className="flex items-center justify-between gap-3">
+              <div className="flex items-center gap-2">
+                <Calendar className="w-4 h-4 text-[#d49e2a]" aria-hidden="true" />
+                <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--text-ink)]">
+                  Defense Schedule
+                </h3>
+              </div>
+              <Link
+                to="/admin/defenses"
+                className="text-[11px] font-bold text-[#c6911e] dark:text-[#dfb044] hover:underline"
+              >
+                Timetable →
+              </Link>
             </div>
-            <Link
-              to="/admin/defenses"
-              className="text-xs font-semibold text-[#1a7cf2] dark:text-blue-400 hover:underline"
-            >
-              Timetable →
-            </Link>
+            {defenses.length === 0 ? (
+              <p className="text-xs text-[var(--text-secondary)]">No defense slots booked yet.</p>
+            ) : (
+              <div className="space-y-2.5">
+                {defenses.slice(0, 3).map((df) => (
+                  <div
+                    key={df.id}
+                    className="rounded-2xl bg-[var(--surface-muted)] px-3.5 py-2.5 text-xs"
+                  >
+                    <div className="font-mono-tabular font-bold text-[#c6911e] dark:text-[#dfb044]">
+                      {df.defenseDate} · {df.startTime}–{df.endTime}
+                    </div>
+                    <div className="font-semibold text-[var(--text-ink)] truncate mt-0.5">
+                      {df.teamName} ({df.projectCode})
+                    </div>
+                    <div className="text-[11px] text-[var(--text-secondary)] truncate">
+                      {df.mode === 'IN_PERSON' ? df.roomCode ?? 'TBA' : 'Online Session'}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            )}
           </div>
-          {defenses.length === 0 ? (
-            <p className="text-xs text-slate-500 dark:text-slate-400">No defense slots booked yet.</p>
-          ) : (
-            <div className="space-y-2.5">
-              {defenses.slice(0, 3).map((df) => (
-                <div
-                  key={df.id}
-                  className="rounded-lg bg-[#f5f6fa] dark:bg-slate-900/60 border border-slate-200/70 dark:border-slate-800 px-3 py-2 text-xs"
-                >
-                  <div className="font-mono-tabular font-bold text-[#1a7cf2] dark:text-blue-400">
-                    {df.defenseDate} · {df.startTime}–{df.endTime}
-                  </div>
-                  <div className="font-semibold text-slate-800 dark:text-white truncate mt-0.5">
-                    {df.teamName} ({df.projectCode})
-                  </div>
-                  <div className="text-[11px] text-slate-500 dark:text-slate-400 truncate">
-                    {df.mode === 'IN_PERSON' ? df.roomCode ?? 'TBA' : 'Online Session'}
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
         </div>
       </Reveal>
 
-      {/* Analytics Charts */}
+      {/* Restyled Slate-Teal & Gold Charts */}
       <Reveal>
         <div className="grid grid-cols-1 lg:grid-cols-2 gap-5">
-        <div className="card-surface p-6">
-          <div className="flex items-center justify-between gap-4 mb-5">
-            <div>
-              <h2 className="text-sm font-bold text-slate-800 dark:text-white">
-                Project Lifecycle Pipeline
-              </h2>
-              <p className="text-xs text-slate-400 mt-0.5">
-                Current distribution across active statuses
-              </p>
-            </div>
-            <Link
-              to="/admin/projects"
-              className="text-xs font-semibold text-[#1a7cf2] dark:text-blue-400 hover:underline whitespace-nowrap"
-            >
-              All Projects →
-            </Link>
-          </div>
-          <div className="h-60 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart
-                data={statusChartData}
-                layout="vertical"
-                margin={{ top: 4, right: 18, left: 8, bottom: 4 }}
+          <div className="bg-[var(--surface-elevated)] rounded-[20px] p-6 border border-[var(--border-hairline)] shadow-[var(--shadow-card)]">
+            <div className="flex items-center justify-between gap-4 mb-5">
+              <div>
+                <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--text-ink)]">
+                  Project Lifecycle Pipeline
+                </h3>
+                <p className="text-xs text-[var(--text-secondary)] mt-0.5">
+                  Current distribution across active statuses
+                </p>
+              </div>
+              <Link
+                to="/admin/projects"
+                className="text-[11px] font-bold text-[#c6911e] dark:text-[#dfb044] hover:underline whitespace-nowrap"
               >
-                <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} horizontal={false} />
-                <XAxis
-                  type="number"
-                  allowDecimals={false}
-                  tick={{ fontSize: 11, fill: tickColor }}
-                  axisLine={{ stroke: gridStroke }}
-                  tickLine={false}
-                />
-                <YAxis
-                  type="category"
-                  dataKey="name"
-                  width={150}
-                  tick={{ fontSize: 11, fill: tickColor }}
-                  axisLine={false}
-                  tickLine={false}
-                />
-                <Tooltip
-                  content={<ChartTooltip />}
-                  cursor={{ fill: isDark ? 'rgba(255,255,255,0.03)' : '#f8fafc' }}
-                />
-                <Bar
-                  dataKey="count"
-                  name="Projects"
-                  fill={isDark ? '#29a8f0' : '#229ae6'}
-                  radius={[0, 6, 6, 0]}
-                  barSize={18}
-                />
-              </BarChart>
-            </ResponsiveContainer>
-          </div>
-        </div>
-
-        <div className="card-surface p-6">
-          <div className="flex items-center justify-between gap-4 mb-5">
-            <div>
-              <h2 className="text-sm font-bold text-slate-800 dark:text-white">
-                Faculty Credit-Hour Workload (BR-04)
-              </h2>
-              <p className="text-xs text-slate-400 mt-0.5">
-                Lecture teaching hours plus supervision credit equivalents
-              </p>
+                All Projects →
+              </Link>
             </div>
-            <Link
-              to="/admin/advisors"
-              className="text-xs font-semibold text-[#0b639c] dark:text-[#38bdf8] hover:underline whitespace-nowrap"
-            >
-              Workload Details →
-            </Link>
+            <div className="h-60 w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart
+                  data={statusChartData}
+                  layout="vertical"
+                  margin={{ top: 4, right: 18, left: 8, bottom: 4 }}
+                >
+                  <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} horizontal={false} />
+                  <XAxis
+                    type="number"
+                    allowDecimals={false}
+                    tick={{ fontSize: 11, fill: tickColor }}
+                    axisLine={{ stroke: gridStroke }}
+                    tickLine={false}
+                  />
+                  <YAxis
+                    type="category"
+                    dataKey="name"
+                    width={150}
+                    tick={{ fontSize: 11, fill: tickColor }}
+                    axisLine={false}
+                    tickLine={false}
+                  />
+                  <Tooltip
+                    content={<ChartTooltip />}
+                    cursor={{ fill: isDark ? 'rgba(255,255,255,0.03)' : '#f2f6f6' }}
+                  />
+                  <Bar
+                    dataKey="count"
+                    name="Projects"
+                    fill="#3f5a5a"
+                    radius={[0, 8, 8, 0]}
+                    barSize={18}
+                  />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
           </div>
-          <div className="h-60 w-full">
-            <ResponsiveContainer width="100%" height="100%">
-              <BarChart data={workloadChartData} margin={{ top: 4, right: 12, left: -12, bottom: 4 }}>
-                <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} vertical={false} />
-                <XAxis
-                  dataKey="name"
-                  tick={{ fontSize: 11, fill: tickColor }}
-                  axisLine={{ stroke: gridStroke }}
-                  tickLine={false}
-                />
-                <YAxis
-                  tick={{ fontSize: 11, fill: tickColor }}
-                  axisLine={false}
-                  tickLine={false}
-                />
-                <Tooltip
-                  content={<ChartTooltip />}
-                  cursor={{ fill: isDark ? 'rgba(255,255,255,0.03)' : '#f8fafc' }}
-                />
-                <Legend
-                  wrapperStyle={{ fontSize: '12px', paddingTop: '8px', color: tickColor }}
-                  iconType="circle"
-                  iconSize={8}
-                />
-                <Bar
-                  dataKey="Teaching"
-                  name="Teaching Credits"
-                  stackId="a"
-                  fill={isDark ? '#38bdf8' : '#1f4e78'}
-                  barSize={28}
-                />
-                <Bar
-                  dataKey="Supervision"
-                  name="Supervision Credits"
-                  stackId="a"
-                  fill={isDark ? '#229ae6' : '#229ae6'}
-                  radius={[6, 6, 0, 0]}
-                  barSize={28}
-                />
-              </BarChart>
-            </ResponsiveContainer>
+
+          <div className="bg-[var(--surface-elevated)] rounded-[20px] p-6 border border-[var(--border-hairline)] shadow-[var(--shadow-card)]">
+            <div className="flex items-center justify-between gap-4 mb-5">
+              <div>
+                <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--text-ink)]">
+                  Faculty Credit-Hour Workload (BR-04)
+                </h3>
+                <p className="text-xs text-[var(--text-secondary)] mt-0.5">
+                  Lecture teaching hours plus supervision credit equivalents
+                </p>
+              </div>
+              <Link
+                to="/admin/advisors"
+                className="text-[11px] font-bold text-[#c6911e] dark:text-[#dfb044] hover:underline whitespace-nowrap"
+              >
+                Workload Details →
+              </Link>
+            </div>
+            <div className="h-60 w-full">
+              <ResponsiveContainer width="100%" height="100%">
+                <BarChart data={workloadChartData} margin={{ top: 4, right: 12, left: -12, bottom: 4 }}>
+                  <CartesianGrid strokeDasharray="3 3" stroke={gridStroke} vertical={false} />
+                  <XAxis
+                    dataKey="name"
+                    tick={{ fontSize: 11, fill: tickColor }}
+                    axisLine={{ stroke: gridStroke }}
+                    tickLine={false}
+                  />
+                  <YAxis
+                    tick={{ fontSize: 11, fill: tickColor }}
+                    axisLine={false}
+                    tickLine={false}
+                  />
+                  <Tooltip
+                    content={<ChartTooltip />}
+                    cursor={{ fill: isDark ? 'rgba(255,255,255,0.03)' : '#f2f6f6' }}
+                  />
+                  <Legend
+                    wrapperStyle={{ fontSize: '12px', paddingTop: '8px', color: tickColor }}
+                    iconType="circle"
+                    iconSize={8}
+                  />
+                  <Bar
+                    dataKey="Teaching"
+                    name="Teaching Credits"
+                    stackId="a"
+                    fill="#3f5a5a"
+                    barSize={28}
+                  />
+                  <Bar
+                    dataKey="Supervision"
+                    name="Supervision Credits"
+                    stackId="a"
+                    fill="#d49e2a"
+                    radius={[8, 8, 0, 0]}
+                    barSize={28}
+                  />
+                </BarChart>
+              </ResponsiveContainer>
+            </div>
           </div>
-        </div>
         </div>
       </Reveal>
 
       {/* Quick Actions */}
-      <ScrollStagger className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
         {governanceActions.map((act) => {
           const Icon = act.icon;
           return (
-            <ScrollStaggerItem key={act.to}>
-              <Link
-                to={act.to}
-                className="card-surface surface-3d p-4 hover:border-[#229ae6]/55 hover:bg-[#f0f7fd] dark:hover:bg-[#132945] transition-all duration-300 group flex items-center justify-between gap-3 h-full rounded-[1.25rem]"
-              >
-                <div className="flex items-center gap-3 min-w-0">
-                  <span className={`w-10 h-10 rounded-full flex items-center justify-center shrink-0 ${act.accent}`}>
-                    <Icon className="w-4 h-4" aria-hidden="true" />
-                  </span>
-                  <div className="min-w-0">
-                    <div className="text-xs font-bold text-[#0f2537] dark:text-white group-hover:text-[#0b639c] dark:group-hover:text-[#38bdf8] truncate">
-                      {act.title}
-                    </div>
-                    <div className="text-[11px] text-slate-400 truncate">{act.desc}</div>
-                  </div>
-                </div>
-                <span className="w-8 h-8 rounded-full bg-[#e8f4fc] dark:bg-white/10 text-[#1f4e78] dark:text-white group-hover:bg-gradient-to-br group-hover:from-[#229ae6] group-hover:to-[#1f4e78] group-hover:text-white group-hover:rotate-45 grid place-items-center shrink-0 transition-all duration-300">
-                  <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
+            <Link
+              key={act.to}
+              to={act.to}
+              className="bg-[var(--surface-elevated)] rounded-[18px] p-4 border border-[var(--border-hairline)] shadow-[var(--shadow-card)] hover:border-[#d49e2a] transition-all group flex items-center justify-between gap-3"
+            >
+              <div className="flex items-center gap-3 min-w-0">
+                <span className="w-10 h-10 rounded-full bg-[var(--surface-muted)] text-[#3f5a5a] dark:text-[#dfb044] flex items-center justify-center shrink-0">
+                  <Icon className="w-4 h-4" aria-hidden="true" />
                 </span>
-              </Link>
-            </ScrollStaggerItem>
+                <div className="min-w-0">
+                  <div className="text-xs font-bold text-[var(--text-ink)] truncate">{act.title}</div>
+                  <div className="text-[11px] text-[var(--text-secondary)] truncate">{act.desc}</div>
+                </div>
+              </div>
+              <span className="w-8 h-8 rounded-full bg-[#3f5a5a] group-hover:bg-[#d49e2a] text-white grid place-items-center shrink-0 transition-colors">
+                <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
+              </span>
+            </Link>
           );
         })}
-      </ScrollStagger>
+      </div>
 
       {/* Project Health Details Modal */}
       <Modal

@@ -62,7 +62,7 @@ export function PageLoader() {
       initial={{ y: '0%' }}
       animate={{ y: exiting ? '-100%' : '0%' }}
       transition={{ duration: 0.68, ease: [0.22, 1, 0.36, 1] }}
-      className="fixed inset-0 z-[120] flex flex-col items-center justify-center gap-8 bg-[#f3f7fb] dark:bg-[#081321] text-[#0f2537] dark:text-white rounded-b-[2rem] border-b border-[#cfe0f0] dark:border-sky-900/40 shadow-2xl"
+      className="fixed inset-0 z-[120] flex flex-col items-center justify-center gap-8 bg-[#f4f7fb] dark:bg-[#080d28] text-[#0f2537] dark:text-white rounded-b-[2rem] border-b border-slate-200 dark:border-white/10 shadow-2xl"
       aria-label="Loading DBU ProjectFlow"
     >
       <motion.div
@@ -86,7 +86,7 @@ export function PageLoader() {
       >
         <div className="h-[1px] w-full bg-[#cfe0f0] dark:bg-white/15 overflow-hidden">
           <div
-            className="h-full bg-gradient-to-r from-[#1d8ce0] via-[#229ae6] to-[#ea580c] transition-[width] duration-100 ease-out"
+            className="h-full bg-gradient-to-r from-[#38bdf8] via-[#d49e2a] to-[#ea5853] transition-[width] duration-100 ease-out"
             style={{ width: `${progress}%` }}
           />
         </div>

@@ -1,301 +1,272 @@
-import React, { useState } from 'react';
-import { AnimatePresence, motion } from 'motion/react';
-import { ArrowDown, ArrowRight, CircleDot, Star } from 'lucide-react';
+import React, { useRef } from 'react';
+import { motion, useReducedMotion, useScroll, useTransform } from 'motion/react';
+import { ArrowRight, CheckCircle2, FileText, ShieldCheck, Users } from 'lucide-react';
 import { getRoleHomePath, useAuth } from '../../context/AuthContext';
 import { useSmoothScroll } from '../../context/SmoothScrollContext';
-import { useTheme } from '../../context/ThemeContext';
-import { DBU_MEDIA } from '../../constants/media';
-import { LiquidReveal } from '../motion/LiquidReveal';
-import { LineReveal, PillButton } from '../motion/Primitives';
-import { ProjectNetwork } from '../3d/ProjectNetwork';
-import { BrandMark } from '../ui';
+import { MagneticButton } from '../motion/Primitives';
+import { Link } from 'react-router-dom';
 
-const CAROUSEL_PILLARS = [
-  { caption: 'Team Formation', title: '3–4 student groups.' },
-  { caption: 'Weekly Advising', title: 'Structured supervision.' },
-  { caption: 'Defense Panels', title: 'Conflict-free scheduling.' },
-];
-
-const DEPARTMENTS_AND_ACTORS = [
-  'SE',
-  'CS',
-  'IS',
-  'IT',
-  'DS',
-  'Students',
-  'Advisors',
-  'Coordinators',
-  'Examiners',
-];
-
+/**
+ * Hero section inspired by the 3d.mp4 midnight-navy isometric showcase,
+ * featuring scroll-linked 3D floating glass cards and DBU ProjectFlow copy.
+ */
 export function HeroSection({ metrics }) {
   const { user } = useAuth();
-  const { theme } = useTheme();
   const { introReady, scrollToElement } = useSmoothScroll();
-  const [cardIdx, setCardIdx] = useState(0);
-  const [direction, setDirection] = useState(1);
+  const prefersReducedMotion = useReducedMotion();
+  const sectionRef = useRef(null);
 
-  const cycleCard = (step) => {
-    setDirection(step);
-    setCardIdx((prev) => (prev + step + CAROUSEL_PILLARS.length) % CAROUSEL_PILLARS.length);
-  };
+  const { scrollYProgress } = useScroll({
+    target: sectionRef,
+    offset: ['start start', 'end start'],
+  });
 
-  const activeCard = CAROUSEL_PILLARS[cardIdx];
+  // Scroll-linked 3D isometric glide (echoes 00:00 → 00:01 in 3d.mp4)
+  const stageY = useTransform(scrollYProgress, [0, 1], [0, 96]);
+  const stageRotateX = useTransform(scrollYProgress, [0, 1], [10, 22]);
+  const stageRotateY = useTransform(scrollYProgress, [0, 1], [-18, -6]);
+  const floatCardY = useTransform(scrollYProgress, [0, 1], [0, -48]);
+  const shardRotate = useTransform(scrollYProgress, [0, 1], [-18, 28]);
 
   return (
     <section
       id="home"
-      className="relative isolate overflow-hidden rounded-b-[2rem] bg-[#eef2f8] dark:bg-[#070b14] text-[#0f172a] dark:text-white border-b border-slate-200/90 dark:border-white/10 transition-colors duration-200"
+      ref={sectionRef}
+      className="relative isolate overflow-x-clip bg-[#eef3f8] dark:bg-[#080d28] text-[#0f2537] dark:text-white transition-colors duration-200"
     >
-      {/* Signature Liquid Cursor Reveal Canvas over Full-Bleed University Photos */}
-      <LiquidReveal
-        baseSrc={DBU_MEDIA.heroWorkspace.src}
-        revealSrc={DBU_MEDIA.studentTeam.src}
-        alt={DBU_MEDIA.heroWorkspace.alt}
-        className="absolute inset-0 z-0"
-      />
-
-      {/* Atmospheric Legibility Scrim + Radial Accent Glow */}
+      {/* Ambient midnight glow halos */}
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute inset-0 z-[1] bg-gradient-to-b from-[#f3f7fb]/92 via-[#eaf2fa]/84 to-[#e2edf8]/95 dark:from-[#081321]/88 dark:via-[#081321]/72 dark:to-[#081321]/95"
+        className="pointer-events-none absolute -top-24 right-0 w-[680px] h-[560px] rounded-full bg-gradient-to-br from-[#229ae6]/25 via-[#6366f1]/22 to-[#f0635a]/16 dark:from-[#0ea5e9]/28 dark:via-[#4f46e5]/30 dark:to-[#ef4444]/18 blur-3xl z-0"
       />
       <div
         aria-hidden="true"
-        className="pointer-events-none absolute -top-24 left-1/4 w-[620px] h-[420px] rounded-full bg-[#229ae6]/16 dark:bg-[#29a8f0]/18 blur-3xl z-[1]"
-      />
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute bottom-12 right-1/6 w-[480px] h-[360px] rounded-full bg-[#1f4e78]/10 dark:bg-[#1a6fb3]/16 blur-3xl z-[1]"
+        className="pointer-events-none absolute bottom-0 left-1/4 w-[420px] h-[260px] rounded-full bg-[#38bdf8]/12 dark:bg-[#2563eb]/20 blur-3xl z-0"
       />
 
-      {/* Giant Watermark */}
-      <motion.div
-        aria-hidden="true"
-        initial={{ opacity: 0, y: 20 }}
-        animate={introReady ? { opacity: 1, y: 0 } : { opacity: 0, y: 20 }}
-        transition={{ duration: 1, delay: 0.3, ease: [0.22, 1, 0.36, 1] }}
-        className="pointer-events-none absolute inset-x-0 bottom-20 sm:bottom-24 z-[1] text-center select-none font-display font-bold leading-none tracking-tight text-[clamp(4.25rem,14vw,13rem)] text-[#1f4e78]/[0.05] dark:text-white/[0.055]"
-      >
-        PROJECTFLOW
-      </motion.div>
-
-      {/* Main Content Grid */}
-      <div className="relative z-20 max-w-[88rem] mx-auto px-5 sm:px-8 pt-14 pb-16 sm:pt-20 lg:pt-20 lg:pb-24 lg:min-h-[84vh] grid grid-cols-1 lg:grid-cols-12 gap-10 items-center">
-        {/* Left Column */}
-        <div className="lg:col-span-7 flex flex-col gap-6 sm:gap-7">
+      <div className="relative z-10 max-w-[88rem] mx-auto px-5 sm:px-8 pt-14 pb-24 sm:pt-20 sm:pb-28 lg:pt-24 lg:pb-32 grid grid-cols-1 lg:grid-cols-12 gap-12 items-center min-h-[78vh]">
+        {/* Left Copy Column */}
+        <div className="lg:col-span-6 space-y-6">
           <motion.div
             initial={{ opacity: 0, y: 10 }}
             animate={introReady ? { opacity: 1, y: 0 } : { opacity: 0, y: 10 }}
-            transition={{ duration: 0.65, delay: 0.2, ease: [0.22, 1, 0.36, 1] }}
-            className="inline-flex items-center gap-2.5 text-xs sm:text-sm font-medium text-[#1f4e78] dark:text-white/90"
+            transition={{ duration: 0.55, delay: 0.15 }}
+            className="inline-flex items-center gap-2.5 text-xs font-semibold uppercase tracking-[0.14em] text-[#0b639c] dark:text-[#7dd3fc]"
           >
             <img
               src="/dbu-logo.png"
               alt="Debre Berhan University logo"
-              className="w-7 h-7 sm:w-8 sm:h-8 rounded-full object-contain ring-1 ring-[#229ae6]/40 dark:ring-white/25 bg-white dark:bg-white/10 shrink-0"
+              className="w-7 h-7 rounded-full object-contain bg-white ring-1 ring-white/30 shrink-0"
             />
             <span>Debre Berhan University · School of Computing</span>
           </motion.div>
 
-          <LineReveal
-            as="h1"
-            whenReady={introReady}
-            delay={0.25}
-            lineStagger={0.12}
-            lines={['Final-year projects,', 'guided with', 'structured precision.']}
-            className="max-w-[18ch] font-display text-4xl sm:text-5xl lg:text-[3.75rem] font-semibold leading-[0.98] tracking-[-0.025em] text-[#0f2537] dark:text-white"
-          />
+          <motion.h1
+            initial={{ opacity: 0, y: 22 }}
+            animate={introReady ? { opacity: 1, y: 0 } : { opacity: 0, y: 22 }}
+            transition={{ duration: 0.72, delay: 0.22, ease: [0.22, 1, 0.36, 1] }}
+            className="font-display text-4xl sm:text-5xl lg:text-[3.85rem] font-bold leading-[1.04] tracking-[-0.025em] text-[#0f2537] dark:text-white"
+          >
+            The Future of Final-Year Project Supervision
+          </motion.h1>
 
           <motion.p
-            initial={{ opacity: 0, y: 12 }}
-            animate={introReady ? { opacity: 1, y: 0 } : { opacity: 0, y: 12 }}
-            transition={{ duration: 0.65, delay: 0.55, ease: [0.22, 1, 0.36, 1] }}
-            className="max-w-xl text-sm sm:text-base text-slate-600 dark:text-slate-300 leading-relaxed"
+            initial={{ opacity: 0, y: 14 }}
+            animate={introReady ? { opacity: 1, y: 0 } : { opacity: 0, y: 14 }}
+            transition={{ duration: 0.65, delay: 0.38, ease: [0.22, 1, 0.36, 1] }}
+            className="max-w-lg text-sm sm:text-base text-slate-600 dark:text-[#b4c2e6] leading-relaxed"
           >
-            Sign in with your university account to manage student project teams, proposals, weekly
-            supervision logs, originality checks, and final defense evaluations.
+            Track, guide, and evaluate every student project team, proposal, weekly supervision
+            log, similarity report, and defense schedule in one unified platform.
           </motion.p>
 
-          {/* Rating / Live Academic Signal */}
           <motion.div
-            initial={{ opacity: 0, y: 10 }}
-            animate={introReady ? { opacity: 1, y: 0 } : { opacity: 0, y: 10 }}
-            transition={{ duration: 0.6, delay: 0.65, ease: [0.22, 1, 0.36, 1] }}
-            className="flex flex-wrap items-center gap-3"
+            initial={{ opacity: 0, y: 12 }}
+            animate={introReady ? { opacity: 1, y: 0 } : { opacity: 0, y: 12 }}
+            transition={{ duration: 0.6, delay: 0.5 }}
+            className="flex flex-wrap items-center gap-3.5 pt-2"
           >
-            <span className="inline-flex items-center gap-1 text-[#229ae6] dark:text-[#38bdf8]" aria-hidden="true">
-              {Array.from({ length: 5 }).map((_, i) => (
-                <Star key={i} className="w-4 h-4 fill-current" />
-              ))}
-            </span>
-            <span className="text-sm font-medium text-slate-700 dark:text-white/80">
-              {metrics.finalYearProjects} active projects · {metrics.departments} departments ·{' '}
-              {metrics.activeTeams} verified teams
-            </span>
+            <MagneticButton>
+              <Link
+                to={user ? getRoleHomePath(user.role) : '/login'}
+                className="group inline-flex items-center gap-2.5 rounded-full bg-gradient-to-r from-[#ea5853] to-[#e04850] hover:brightness-110 px-6 py-3 text-xs font-bold uppercase tracking-[0.09em] text-white shadow-[0_12px_30px_-8px_rgba(234,88,83,0.62)] transition-all"
+              >
+                <span>{user ? 'Open Portal' : 'View Portals'}</span>
+                <ArrowRight className="w-4 h-4 transition-transform group-hover:translate-x-1" aria-hidden="true" />
+              </Link>
+            </MagneticButton>
+
+            <button
+              type="button"
+              onClick={() => scrollToElement('features')}
+              className="inline-flex items-center gap-2 rounded-full border border-slate-300 dark:border-white/30 bg-white/70 dark:bg-white/[0.04] hover:border-[#d49e2a] dark:hover:border-white px-5 py-3 text-xs font-bold uppercase tracking-[0.09em] text-[#0f2537] dark:text-white transition-all"
+            >
+              <span>Explore Features</span>
+            </button>
           </motion.div>
 
-          {/* Pill CTAs */}
+          {/* Compact real database signal row */}
           <motion.div
-            initial={{ opacity: 0, y: 10 }}
-            animate={introReady ? { opacity: 1, y: 0 } : { opacity: 0, y: 10 }}
-            transition={{ duration: 0.6, delay: 0.75, ease: [0.22, 1, 0.36, 1] }}
-            className="flex flex-wrap items-center gap-3 pt-1"
+            initial={{ opacity: 0 }}
+            animate={introReady ? { opacity: 1 } : { opacity: 0 }}
+            transition={{ duration: 0.6, delay: 0.68 }}
+            className="flex flex-wrap items-center gap-5 pt-4 text-xs text-slate-600 dark:text-[#98a8d4]"
           >
-            <PillButton
-              variant="primary"
-              to={user ? getRoleHomePath(user.role) : '/login'}
-              arrow="right"
-            >
-              {user ? 'Open My Portal' : 'Sign In to Portal'}
-            </PillButton>
-            <PillButton
-              variant={theme === 'dark' ? 'dark' : 'outline'}
-              arrow="right"
-              onClick={() => scrollToElement('portals')}
-            >
-              Explore Role Portals
-            </PillButton>
+            <span>
+              <strong className="font-mono-tabular text-[#0f2537] dark:text-white">{metrics.departments}</strong> Departments
+            </span>
+            <span className="w-1 h-1 rounded-full bg-[#38bdf8]" aria-hidden="true" />
+            <span>
+              <strong className="font-mono-tabular text-[#0f2537] dark:text-white">{metrics.activeTeams}</strong> Active Teams
+            </span>
+            <span className="w-1 h-1 rounded-full bg-[#d49e2a]" aria-hidden="true" />
+            <span>
+              <strong className="font-mono-tabular text-[#0f2537] dark:text-white">{metrics.finalYearProjects}</strong> Tracked Projects
+            </span>
           </motion.div>
         </div>
 
-        {/* Right Column: Hero Carousel Card + 3D Network + Partners */}
-        <div className="lg:col-span-5 flex flex-col items-start lg:items-end gap-8">
-          {/* Interactive HeroCard */}
+        {/* Right 3D Isometric Glass Dashboard Stage (mirrors 3d.mp4 00:00 → 00:01) */}
+        <div
+          className="lg:col-span-6 relative flex items-center justify-center min-h-[340px] sm:min-h-[420px]"
+          style={{ perspective: 1300 }}
+        >
           <motion.div
-            initial={{ opacity: 0, y: 16, scale: 0.96 }}
-            animate={introReady ? { opacity: 1, y: 0, scale: 1 } : { opacity: 0, y: 16, scale: 0.96 }}
-            transition={{ duration: 0.75, delay: 0.4, ease: [0.16, 1, 0.3, 1] }}
-            className="w-full max-w-[24rem] lg:w-[21rem] rounded-[1.25rem] bg-white/85 dark:bg-[#0d1321]/78 p-2 border border-slate-200/90 dark:border-white/15 backdrop-blur-xl shadow-[0_22px_50px_-14px_rgba(15,23,42,0.14)] dark:shadow-2xl"
+            style={
+              prefersReducedMotion
+                ? undefined
+                : {
+                    y: stageY,
+                    rotateX: stageRotateX,
+                    rotateY: stageRotateY,
+                    transformStyle: 'preserve-3d',
+                  }
+            }
+            initial={{ opacity: 0, scale: 0.9, y: 24 }}
+            animate={introReady ? { opacity: 1, scale: 1, y: 0 } : { opacity: 0, scale: 0.9, y: 24 }}
+            transition={{ duration: 0.9, delay: 0.25, ease: [0.22, 1, 0.36, 1] }}
+            className="relative w-full max-w-[540px] aspect-[4/3]"
           >
+            {/* Glowing Back Isometric Screen */}
             <div
-              onClick={() => cycleCard(1)}
-              role="button"
-              tabIndex={0}
-              onKeyDown={(e) => {
-                if (e.key === 'Enter' || e.key === ' ') {
-                  e.preventDefault();
-                  cycleCard(1);
-                }
-              }}
-              aria-label="Cycle supervision pillar highlight"
-              className="flex gap-2 cursor-pointer rounded-[0.875rem] outline-none"
+              style={{ transform: 'translateZ(-42px)' }}
+              className="absolute -right-3 -top-6 w-[84%] h-[78%] rounded-3xl bg-gradient-to-br from-[#2563eb]/45 via-[#0ea5e9]/35 to-[#ec4899]/25 border border-white/25 backdrop-blur-md shadow-[0_32px_80px_-20px_rgba(37,99,235,0.55)]"
+              aria-hidden="true"
+            />
+
+            {/* Main Translucent Isometric Supervision Board */}
+            <div
+              style={{ transform: 'translateZ(20px)' }}
+              className="relative w-full h-full rounded-3xl bg-gradient-to-br from-[#132052]/92 via-[#0f1a42]/92 to-[#192862]/90 border border-sky-300/35 p-6 shadow-[0_36px_90px_-18px_rgba(4,8,28,0.85)] backdrop-blur-xl text-white flex flex-col justify-between overflow-hidden"
             >
-              {/* Left 3D Orbital Tile */}
-              <div className="aspect-square w-24 rounded-[0.875rem] bg-[#1f4e78] dark:bg-[#081321] border border-[#2d6394]/45 dark:border-white/10 grid place-items-center overflow-hidden shrink-0 relative">
-                <ProjectNetwork size={86} />
-                <span className="absolute bottom-1.5 right-1.5">
-                  <BrandMark dark size="sm" />
+              {/* Luminous internal sheen */}
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute -top-20 -right-12 w-60 h-60 rounded-full bg-gradient-to-br from-[#38bdf8]/40 via-[#818cf8]/30 to-[#f97316]/25 blur-2xl"
+              />
+
+              <div className="relative flex items-center justify-between gap-3">
+                <div className="flex items-center gap-2">
+                  <span className="w-2.5 h-2.5 rounded-full bg-[#ea5853]" />
+                  <span className="w-2.5 h-2.5 rounded-full bg-[#d49e2a]" />
+                  <span className="w-2.5 h-2.5 rounded-full bg-[#22c55e]" />
+                </div>
+                <span className="text-[10px] font-mono-tabular uppercase tracking-widest text-sky-200/80">
+                  DBU · LIVE PIPELINE
                 </span>
               </div>
 
-              {/* Right Swapping Text + Controls */}
-              <div className="flex-1 rounded-[0.875rem] bg-slate-100/90 dark:bg-[#111a2e]/90 p-3 flex flex-col justify-between min-w-0">
-                <div className="relative min-h-[3.4rem] overflow-hidden">
-                  <AnimatePresence mode="wait" initial={false}>
+              {/* Mini Glowing Isometric Workflow Chart Bars */}
+              <div className="relative grid grid-cols-5 gap-3 items-end h-32 pt-4">
+                {[
+                  { label: 'PROP', h: '52%', from: '#38bdf8', to: '#2563eb' },
+                  { label: 'TEAM', h: '70%', from: '#60a5fa', to: '#4f46e5' },
+                  { label: 'LOGS', h: '88%', from: '#f59e0b', to: '#ea5853' },
+                  { label: 'SIM', h: '64%', from: '#22d3ee', to: '#0284c7' },
+                  { label: 'DEF', h: '94%', from: '#f97316', to: '#e11d48' },
+                ].map((bar, i) => (
+                  <div key={bar.label} className="h-full flex flex-col justify-end items-center gap-2">
                     <motion.div
-                      key={cardIdx}
-                      initial={{ opacity: 0, y: direction * 12 }}
-                      animate={{ opacity: 1, y: 0 }}
-                      exit={{ opacity: 0, y: direction * -12 }}
-                      transition={{ duration: 0.28, ease: [0.22, 1, 0.36, 1] }}
-                    >
-                      <div className="text-[10px] font-medium uppercase tracking-wider text-[#0b639c] dark:text-[#38bdf8]">
-                        {activeCard.caption}
-                      </div>
-                      <div className="mt-1 text-sm font-medium text-[#0f2537] dark:text-white leading-snug">
-                        {activeCard.title}
-                      </div>
-                    </motion.div>
-                  </AnimatePresence>
-                </div>
+                      initial={{ height: '18%' }}
+                      animate={introReady ? { height: bar.h } : { height: '18%' }}
+                      transition={{ duration: 0.9, delay: 0.45 + i * 0.1, ease: [0.22, 1, 0.36, 1] }}
+                      className="w-full rounded-t-xl rounded-b-sm shadow-lg"
+                      style={{ background: `linear-gradient(to top, ${bar.to}, ${bar.from})` }}
+                    />
+                    <span className="text-[9px] font-mono-tabular tracking-wider text-sky-100/75">
+                      {bar.label}
+                    </span>
+                  </div>
+                ))}
+              </div>
 
-                <div
-                  className="flex items-center justify-between gap-2 pt-2"
-                  onClick={(e) => e.stopPropagation()}
-                >
-                  <div className="flex items-center gap-1.5">
-                    {CAROUSEL_PILLARS.map((_, i) => (
-                      <button
-                        key={i}
-                        type="button"
-                        aria-label={`Highlight ${i + 1}`}
-                        onClick={() => {
-                          setDirection(i >= cardIdx ? 1 : -1);
-                          setCardIdx(i);
-                        }}
-                        className={`h-1 rounded-full transition-all duration-300 ${
-                          i === cardIdx ? 'w-4 bg-[#229ae6] dark:bg-[#38bdf8]' : 'w-1.5 bg-[#bfd4e8] dark:bg-white/25'
-                        }`}
-                      />
-                    ))}
-                  </div>
-                  <div className="flex items-center gap-1.5">
-                    <button
-                      type="button"
-                      aria-label="Previous highlight"
-                      onClick={() => cycleCard(-1)}
-                      className="w-7 h-7 rounded-full bg-white dark:bg-white/10 hover:bg-slate-200 dark:hover:bg-white/20 text-[#0f172a] dark:text-white border border-slate-200/80 dark:border-transparent grid place-items-center transition-colors"
-                    >
-                      <ArrowRight className="w-3.5 h-3.5 rotate-180" aria-hidden="true" />
-                    </button>
-                    <button
-                      type="button"
-                      aria-label="Next highlight"
-                      onClick={() => cycleCard(1)}
-                      className="w-7 h-7 rounded-full bg-white dark:bg-white/10 hover:bg-[#229ae6] hover:text-white text-[#1f4e78] dark:text-white border border-[#bfd4e8] dark:border-transparent grid place-items-center transition-colors"
-                    >
-                      <ArrowRight className="w-3.5 h-3.5" aria-hidden="true" />
-                    </button>
-                  </div>
+              {/* Bottom live metrics pills */}
+              <div className="relative grid grid-cols-3 gap-2.5 pt-3 border-t border-white/10">
+                <div className="rounded-xl bg-white/[0.06] border border-white/10 p-2.5">
+                  <div className="text-[9px] uppercase tracking-wider text-sky-200/70">Teams</div>
+                  <div className="text-sm font-mono-tabular font-bold text-white mt-0.5">{metrics.activeTeams}</div>
+                </div>
+                <div className="rounded-xl bg-white/[0.06] border border-white/10 p-2.5">
+                  <div className="text-[9px] uppercase tracking-wider text-sky-200/70">Advisors</div>
+                  <div className="text-sm font-mono-tabular font-bold text-[#f0c75e] mt-0.5">{metrics.facultyAdvisors}</div>
+                </div>
+                <div className="rounded-xl bg-white/[0.06] border border-white/10 p-2.5">
+                  <div className="text-[9px] uppercase tracking-wider text-sky-200/70">Depts</div>
+                  <div className="text-sm font-mono-tabular font-bold text-[#38bdf8] mt-0.5">{metrics.departments}</div>
                 </div>
               </div>
             </div>
-          </motion.div>
 
-          {/* Participating Departments & Actors Grid */}
-          <motion.div
-            initial={{ opacity: 0, y: 14 }}
-            animate={introReady ? { opacity: 1, y: 0 } : { opacity: 0, y: 14 }}
-            transition={{ duration: 0.7, delay: 0.55, ease: [0.16, 1, 0.3, 1] }}
-            className="w-full max-w-[24rem] lg:w-[21rem]"
-          >
-            <div className="mb-3 text-xs font-medium text-slate-500 dark:text-white/45 lg:text-right">
-              Academic ecosystem
-            </div>
-            <div className="grid grid-cols-3 sm:grid-cols-4 lg:grid-cols-3 gap-x-4 gap-y-2.5">
-              {DEPARTMENTS_AND_ACTORS.map((name) => (
-                <span
-                  key={name}
-                  className="inline-flex items-center gap-1.5 text-xs text-slate-700 hover:text-[#0f172a] dark:text-white/70 dark:hover:text-white hover:-translate-y-0.5 transition-all duration-200 cursor-default"
-                >
-                  <CircleDot className="w-3.5 h-3.5 text-[#229ae6] dark:text-[#38bdf8] shrink-0" aria-hidden="true" />
-                  <span className="truncate">{name}</span>
-                </span>
-              ))}
-            </div>
+            {/* Floating Lower-Left Glass Node */}
+            <motion.div
+              style={
+                prefersReducedMotion
+                  ? { transform: 'translateZ(68px)' }
+                  : { y: floatCardY, transform: 'translateZ(68px)' }
+              }
+              className="hidden sm:flex items-center gap-3 absolute -bottom-7 -left-8 rounded-2xl bg-[#101c4a]/95 border border-sky-300/35 px-4 py-3 text-white shadow-[0_24px_50px_-10px_rgba(0,0,0,0.75)] backdrop-blur-xl"
+            >
+              <span className="w-9 h-9 rounded-xl bg-gradient-to-br from-[#229ae6] to-[#4f46e5] grid place-items-center shrink-0">
+                <Users className="w-4 h-4 text-white" aria-hidden="true" />
+              </span>
+              <div>
+                <div className="text-[10px] uppercase tracking-wider text-sky-200/75">Team Rule BR-01</div>
+                <div className="text-xs font-bold">3–4 Students / Group</div>
+              </div>
+            </motion.div>
+
+            {/* Floating Upper-Right Status Chip */}
+            <motion.div
+              style={
+                prefersReducedMotion
+                  ? { transform: 'translateZ(84px)' }
+                  : { y: floatCardY, transform: 'translateZ(84px)' }
+              }
+              className="hidden sm:flex items-center gap-2.5 absolute -top-5 -right-4 rounded-2xl bg-gradient-to-r from-[#d49e2a] to-[#ea5853] px-4 py-2.5 text-white shadow-[0_20px_44px_-10px_rgba(234,88,83,0.65)]"
+            >
+              <ShieldCheck className="w-4 h-4 shrink-0" aria-hidden="true" />
+              <span className="text-[11px] font-bold uppercase tracking-wider">BR-06 Anonymous Panel</span>
+            </motion.div>
+
+            {/* Floating Geometric Diamond Shard bridging into Features Band */}
+            <motion.div
+              aria-hidden="true"
+              style={prefersReducedMotion ? undefined : { rotate: shardRotate, transform: 'translateZ(50px)' }}
+              className="hidden lg:flex absolute -bottom-16 left-20 w-11 h-11 rounded-lg bg-gradient-to-br from-[#38bdf8] via-[#ffffff] to-[#6366f1] opacity-85 shadow-[0_0_28px_rgba(56,189,248,0.65)] items-center justify-center"
+            >
+              <CheckCircle2 className="w-5 h-5 text-[#0f172a]" />
+            </motion.div>
+
+            <motion.div
+              aria-hidden="true"
+              style={prefersReducedMotion ? undefined : { y: floatCardY, transform: 'translateZ(40px)' }}
+              className="hidden lg:flex absolute top-14 -left-11 w-10 h-10 rounded-xl bg-white/15 border border-white/25 backdrop-blur-md items-center justify-center"
+            >
+              <FileText className="w-4 h-4 text-[#f0c75e]" />
+            </motion.div>
           </motion.div>
         </div>
       </div>
-
-      {/* Bottom Status Bar */}
-      <motion.div
-        initial={{ opacity: 0 }}
-        animate={introReady ? { opacity: 1 } : { opacity: 0 }}
-        transition={{ duration: 0.6, delay: 0.9 }}
-        className="relative z-20 max-w-[88rem] mx-auto px-5 sm:px-8 py-5 border-t border-slate-300/70 dark:border-white/10 flex items-center justify-between gap-3 text-xs font-medium uppercase tracking-wider text-slate-600 dark:text-white/60"
-      >
-        <span>School of Computing</span>
-        <span className="hidden sm:inline">Debre Berhan University</span>
-        <button
-          type="button"
-          onClick={() => scrollToElement('studio')}
-          className="inline-flex items-center gap-2 hover:text-[#0b639c] dark:hover:text-[#38bdf8] transition-colors"
-        >
-          <span>Scroll to explore</span>
-          <ArrowDown className="w-3.5 h-3.5" aria-hidden="true" />
-        </button>
-      </motion.div>
     </section>
   );
 }

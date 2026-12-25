@@ -137,11 +137,11 @@ export function GlobalSearchBar() {
 
   return (
     <div ref={containerRef} className="relative flex-1 max-w-lg">
-      {/* Connected [ 🔍 Search | Category v ] Bar matching Boardash header */}
-      <div className="flex items-stretch h-10 rounded-xl overflow-visible shadow-[0_1px_3px_rgba(15,23,42,0.04)]">
-        <div className="relative flex-1 flex items-center bg-white/95 dark:bg-[#0e1f34] border border-r-0 border-white/60 dark:border-sky-800/70 rounded-l-xl focus-within:border-[#1f4e78] focus-within:bg-white dark:focus-within:bg-[#091524] transition-colors">
+      {/* Connected [ 🔍 Search | Category v ] Bar harmonized with slate-teal & gold theme */}
+      <div className="flex items-stretch h-10 rounded-full overflow-visible shadow-[0_1px_4px_rgba(31,52,52,0.06)]">
+        <div className="relative flex-1 flex items-center bg-[var(--surface-elevated)] border border-r-0 border-[var(--border-hairline)] rounded-l-full focus-within:border-[#d49e2a] transition-colors">
           <Search
-            className="w-4 h-4 text-slate-400 ml-3.5 shrink-0 pointer-events-none"
+            className="w-4 h-4 text-[var(--text-secondary)] ml-3.5 shrink-0 pointer-events-none"
             aria-hidden="true"
           />
           <input
@@ -157,7 +157,7 @@ export function GlobalSearchBar() {
             onKeyDown={handleKeyNav}
             aria-label="Global workspace search"
             placeholder="Search projects, students, supervisors..."
-            className="w-full h-full bg-transparent! border-0! shadow-none! px-3 text-xs sm:text-[13px] text-slate-800 dark:text-white placeholder:text-slate-400 focus:outline-hidden"
+            className="w-full h-full bg-transparent! border-0! shadow-none! px-3 text-xs sm:text-[13px] text-[var(--text-ink)] placeholder:text-[var(--text-secondary)] focus:outline-hidden"
           />
           {query && (
             <button
@@ -167,21 +167,21 @@ export function GlobalSearchBar() {
                 setData(null);
               }}
               aria-label="Clear search query"
-              className="p-1 mr-1 text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 rounded"
+              className="p-1 mr-1 text-[var(--text-secondary)] hover:text-[var(--text-ink)] rounded"
             >
               <X className="w-3.5 h-3.5" />
             </button>
           )}
         </div>
 
-        {/* Connected Blue Category Selector */}
+        {/* Connected Slate-Teal Category Selector */}
         <div className="relative shrink-0">
           <button
             type="button"
             onClick={() => setCategoryOpen((v) => !v)}
             aria-expanded={categoryOpen}
             aria-haspopup="listbox"
-            className="h-full px-3.5 sm:px-4 rounded-r-xl bg-[#1f4e78] hover:bg-[#163a5a] dark:bg-[#229ae6] dark:hover:bg-[#1d8ce0] border border-white/25 dark:border-sky-400/30 text-white text-xs font-semibold inline-flex items-center gap-1.5 transition-all whitespace-nowrap"
+            className="h-full px-3.5 sm:px-4 rounded-r-full bg-[#3f5a5a] hover:bg-[#324a4a] dark:bg-[#d49e2a] dark:hover:bg-[#bc891e] text-white dark:text-[#152426] text-[11px] font-bold uppercase tracking-wider inline-flex items-center gap-1.5 transition-all whitespace-nowrap"
           >
             <span>{selectedCategoryLabel}</span>
             <ChevronDown

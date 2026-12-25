@@ -98,7 +98,7 @@ export function NotificationBellPopover({
         aria-expanded={open}
         aria-haspopup="dialog"
         aria-label={`Notifications (${unreadCount} unread)`}
-        className="relative inline-flex items-center justify-center w-9 h-9 rounded-full bg-[#1f4e78] hover:bg-[#163a5a] dark:bg-[#229ae6] dark:hover:bg-[#1d8ce0] border border-white/30 text-white shadow-[0_4px_14px_rgba(15,42,74,0.3)] transition-all"
+        className="relative inline-flex items-center justify-center w-9 h-9 rounded-full bg-[#3f5a5a] hover:bg-[#324a4a] dark:bg-[#253e41] dark:hover:bg-[#2f4e52] text-white shadow-[0_4px_12px_rgba(31,52,52,0.22)] transition-all"
       >
         <Bell className="w-4 h-4" aria-hidden="true" />
         {unreadCount > 0 && (

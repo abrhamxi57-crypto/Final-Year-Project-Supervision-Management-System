@@ -50,7 +50,7 @@ function ChartTooltip({ active, payload, label }) {
             <span className="flex items-center gap-1.5 text-[var(--text-secondary)]">
               <span
                 className="w-2 h-2 rounded-full shrink-0"
-                style={{ backgroundColor: entry.color || '#d49e2a' }}
+                style={{ backgroundColor: entry.color || '#ea5853' }}
               />
               <span>{entry.name}</span>
             </span>
@@ -242,13 +242,13 @@ export function AdminDashboard() {
           <>
             <Link
               to="/admin/advisors"
-              className="rounded-full bg-[var(--surface-elevated)] border border-[var(--border-hairline)] px-4 py-1.5 text-[10px] font-bold uppercase tracking-wider text-[var(--text-ink)] hover:border-[#d49e2a] transition-colors shadow-xs"
+              className="rounded-full bg-[var(--surface-elevated)] border border-[var(--border-hairline)] px-4 py-1.5 text-[10px] font-bold uppercase tracking-wider text-[var(--text-ink)] hover:border-[#38bdf8] transition-colors shadow-xs"
             >
               Advisors ({advisors.length})
             </Link>
             <Link
               to="/admin/projects"
-              className="rounded-full bg-[var(--surface-elevated)] border border-[var(--border-hairline)] px-4 py-1.5 text-[10px] font-bold uppercase tracking-wider text-[var(--text-ink)] hover:border-[#d49e2a] transition-colors shadow-xs"
+              className="rounded-full bg-[var(--surface-elevated)] border border-[var(--border-hairline)] px-4 py-1.5 text-[10px] font-bold uppercase tracking-wider text-[var(--text-ink)] hover:border-[#38bdf8] transition-colors shadow-xs"
             >
               All Projects
             </Link>
@@ -334,14 +334,14 @@ export function AdminDashboard() {
           <div className="lg:col-span-5 bg-[var(--surface-elevated)] rounded-[20px] p-5 border border-[var(--border-hairline)] shadow-[var(--shadow-card)] space-y-3.5">
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-2">
-                <CalendarClock className="w-4 h-4 text-[#d49e2a]" aria-hidden="true" />
+                <CalendarClock className="w-4 h-4 text-[#ea5853]" aria-hidden="true" />
                 <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--text-ink)]">
                   Upcoming Deadlines
                 </h3>
               </div>
               <Link
                 to="/admin/milestones"
-                className="text-[11px] font-bold text-[#c6911e] dark:text-[#dfb044] hover:underline"
+                className="text-[11px] font-bold text-[#0b639c] dark:text-[#38bdf8] hover:underline"
               >
                 View all →
               </Link>
@@ -372,14 +372,14 @@ export function AdminDashboard() {
           <div className="lg:col-span-4 bg-[var(--surface-elevated)] rounded-[20px] p-5 border border-[var(--border-hairline)] shadow-[var(--shadow-card)] space-y-3.5">
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-2">
-                <Bell className="w-4 h-4 text-[#d49e2a]" aria-hidden="true" />
+                <Bell className="w-4 h-4 text-[#ea5853]" aria-hidden="true" />
                 <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--text-ink)]">
                   Recent Notifications
                 </h3>
               </div>
               <Link
                 to="/admin/notifications"
-                className="text-[11px] font-bold text-[#c6911e] dark:text-[#dfb044] hover:underline"
+                className="text-[11px] font-bold text-[#0b639c] dark:text-[#38bdf8] hover:underline"
               >
                 Center →
               </Link>
@@ -397,7 +397,7 @@ export function AdminDashboard() {
                   >
                     <span
                       className={`mt-1.5 w-2 h-2 rounded-full shrink-0 ${
-                        n.isRead ? 'bg-slate-300 dark:bg-slate-600' : 'bg-[#d49e2a]'
+                        n.isRead ? 'bg-slate-300 dark:bg-slate-600' : 'bg-[#ea5853]'
                       }`}
                     />
                     <div className="min-w-0">
@@ -417,14 +417,14 @@ export function AdminDashboard() {
           <div className="lg:col-span-3 bg-[var(--surface-elevated)] rounded-[20px] p-5 border border-[var(--border-hairline)] shadow-[var(--shadow-card)] space-y-3.5">
             <div className="flex items-center justify-between gap-3">
               <div className="flex items-center gap-2">
-                <Calendar className="w-4 h-4 text-[#d49e2a]" aria-hidden="true" />
+                <Calendar className="w-4 h-4 text-[#ea5853]" aria-hidden="true" />
                 <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--text-ink)]">
                   Defense Schedule
                 </h3>
               </div>
               <Link
                 to="/admin/defenses"
-                className="text-[11px] font-bold text-[#c6911e] dark:text-[#dfb044] hover:underline"
+                className="text-[11px] font-bold text-[#0b639c] dark:text-[#38bdf8] hover:underline"
               >
                 Timetable →
               </Link>
@@ -438,7 +438,7 @@ export function AdminDashboard() {
                     key={df.id}
                     className="rounded-2xl bg-[var(--surface-muted)] px-3.5 py-2.5 text-xs"
                   >
-                    <div className="font-mono-tabular font-bold text-[#c6911e] dark:text-[#dfb044]">
+                    <div className="font-mono-tabular font-bold text-[#0b639c] dark:text-[#38bdf8]">
                       {df.defenseDate} · {df.startTime}–{df.endTime}
                     </div>
                     <div className="font-semibold text-[var(--text-ink)] truncate mt-0.5">
@@ -470,7 +470,7 @@ export function AdminDashboard() {
               </div>
               <Link
                 to="/admin/projects"
-                className="text-[11px] font-bold text-[#c6911e] dark:text-[#dfb044] hover:underline whitespace-nowrap"
+                className="text-[11px] font-bold text-[#0b639c] dark:text-[#38bdf8] hover:underline whitespace-nowrap"
               >
                 All Projects →
               </Link>
@@ -505,7 +505,7 @@ export function AdminDashboard() {
                   <Bar
                     dataKey="count"
                     name="Projects"
-                    fill="#3f5a5a"
+                    fill="#11173b"
                     radius={[0, 8, 8, 0]}
                     barSize={18}
                   />
@@ -526,7 +526,7 @@ export function AdminDashboard() {
               </div>
               <Link
                 to="/admin/advisors"
-                className="text-[11px] font-bold text-[#c6911e] dark:text-[#dfb044] hover:underline whitespace-nowrap"
+                className="text-[11px] font-bold text-[#0b639c] dark:text-[#38bdf8] hover:underline whitespace-nowrap"
               >
                 Workload Details →
               </Link>
@@ -559,14 +559,14 @@ export function AdminDashboard() {
                     dataKey="Teaching"
                     name="Teaching Credits"
                     stackId="a"
-                    fill="#3f5a5a"
+                    fill="#11173b"
                     barSize={28}
                   />
                   <Bar
                     dataKey="Supervision"
                     name="Supervision Credits"
                     stackId="a"
-                    fill="#d49e2a"
+                    fill="#ea5853"
                     radius={[8, 8, 0, 0]}
                     barSize={28}
                   />
@@ -585,10 +585,10 @@ export function AdminDashboard() {
             <Link
               key={act.to}
               to={act.to}
-              className="bg-[var(--surface-elevated)] rounded-[18px] p-4 border border-[var(--border-hairline)] shadow-[var(--shadow-card)] hover:border-[#d49e2a] transition-all group flex items-center justify-between gap-3"
+              className="bg-[var(--surface-elevated)] rounded-[18px] p-4 border border-[var(--border-hairline)] shadow-[var(--shadow-card)] hover:border-[#38bdf8] transition-all group flex items-center justify-between gap-3"
             >
               <div className="flex items-center gap-3 min-w-0">
-                <span className="w-10 h-10 rounded-full bg-[var(--surface-muted)] text-[#3f5a5a] dark:text-[#dfb044] flex items-center justify-center shrink-0">
+                <span className="w-10 h-10 rounded-full bg-[var(--surface-muted)] text-[#11173b] dark:text-[#38bdf8] flex items-center justify-center shrink-0">
                   <Icon className="w-4 h-4" aria-hidden="true" />
                 </span>
                 <div className="min-w-0">
@@ -596,7 +596,7 @@ export function AdminDashboard() {
                   <div className="text-[11px] text-[var(--text-secondary)] truncate">{act.desc}</div>
                 </div>
               </div>
-              <span className="w-8 h-8 rounded-full bg-[#3f5a5a] group-hover:bg-[#d49e2a] text-white grid place-items-center shrink-0 transition-colors">
+              <span className="w-8 h-8 rounded-full bg-[#11173b] group-hover:bg-[#ea5853] text-white grid place-items-center shrink-0 transition-colors">
                 <ArrowUpRight className="w-3.5 h-3.5" aria-hidden="true" />
               </span>
             </Link>

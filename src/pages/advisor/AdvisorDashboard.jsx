@@ -115,13 +115,13 @@ export function AdvisorDashboard() {
           <>
             <Link
               to="/advisor/qualification"
-              className="rounded-full bg-[var(--surface-elevated)] border border-[var(--border-hairline)] px-4 py-1.5 text-[10px] font-bold uppercase tracking-wider text-[var(--text-ink)] hover:border-[#d49e2a] transition-colors shadow-xs"
+              className="rounded-full bg-[var(--surface-elevated)] border border-[var(--border-hairline)] px-4 py-1.5 text-[10px] font-bold uppercase tracking-wider text-[var(--text-ink)] hover:border-[#38bdf8] transition-colors shadow-xs"
             >
               Qualification
             </Link>
             <Link
               to="/advisor/teams"
-              className="rounded-full bg-[var(--surface-elevated)] border border-[var(--border-hairline)] px-4 py-1.5 text-[10px] font-bold uppercase tracking-wider text-[var(--text-ink)] hover:border-[#d49e2a] transition-colors shadow-xs"
+              className="rounded-full bg-[var(--surface-elevated)] border border-[var(--border-hairline)] px-4 py-1.5 text-[10px] font-bold uppercase tracking-wider text-[var(--text-ink)] hover:border-[#38bdf8] transition-colors shadow-xs"
             >
               All Teams
             </Link>
@@ -204,14 +204,14 @@ export function AdvisorDashboard() {
           <div className="lg:col-span-8 bg-[var(--surface-elevated)] rounded-[20px] p-5 border border-[var(--border-hairline)] shadow-[var(--shadow-card)] space-y-3.5">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <CalendarClock className="w-4 h-4 text-[#d49e2a]" aria-hidden="true" />
+                <CalendarClock className="w-4 h-4 text-[#ea5853]" aria-hidden="true" />
                 <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--text-ink)]">
                   Upcoming &amp; Overdue Team Deadlines
                 </h3>
               </div>
               <Link
                 to="/advisor/milestones"
-                className="text-[11px] font-bold text-[#c6911e] dark:text-[#dfb044] hover:underline"
+                className="text-[11px] font-bold text-[#0b639c] dark:text-[#38bdf8] hover:underline"
               >
                 Manage All →
               </Link>
@@ -242,7 +242,7 @@ export function AdvisorDashboard() {
           <div className="lg:col-span-4 bg-[var(--surface-elevated)] rounded-[20px] p-5 border border-[var(--border-hairline)] shadow-[var(--shadow-card)] flex flex-col justify-between gap-4">
             <div className="space-y-2">
               <div className="flex items-center gap-2">
-                <FileText className="w-4 h-4 text-[#d49e2a]" aria-hidden="true" />
+                <FileText className="w-4 h-4 text-[#ea5853]" aria-hidden="true" />
                 <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--text-ink)]">
                   Proposal Queue
                 </h3>

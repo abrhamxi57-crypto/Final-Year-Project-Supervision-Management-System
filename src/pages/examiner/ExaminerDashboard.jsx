@@ -1,32 +1,22 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
-import { Award, Calendar, ClipboardCheck, FolderKanban, Lock } from 'lucide-react';
+import { Lock } from 'lucide-react';
 import { apiClient, extractApiError } from '../../services/apiClient';
-import { useAuth } from '../../context/AuthContext';
+import { EmptyState } from '../../components/ui';
 import {
-  AlertBanner,
-  DashboardEntityCard,
-  EmptyState,
-  LoadingRows,
-  PageHeader,
-  SummaryMetricStrip,
-} from '../../components/ui';
-import { RoleHeroBanner } from '../../components/motion/Scene3D';
-import { ProgressRing3D } from '../../components/3d/DataVisual3D';
+  DashboardControlBar,
+  DashboardInsightPanel,
+  DashboardSectionHeader,
+  DashboardTicketCard,
+} from '../../components/shared/UnifiedDashboardShell';
 import { BrandedLoader, ErrorStateCard } from '../../components/3d/StateVisuals';
-import {
-  MagneticButton,
-  Reveal,
-  ScrollStagger,
-  ScrollStaggerItem,
-} from '../../components/motion/Primitives';
-import { DBU_MEDIA } from '../../constants/media';
 
 export function ExaminerDashboard() {
-  const { user } = useAuth();
   const [projects, setProjects] = useState([]);
   const [defenses, setDefenses] = useState([]);
   const [evaluations, setEvaluations] = useState([]);
+  const [search, setSearch] = useState('');
+  const [activeFilter, setActiveFilter] = useState('ALL');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
@@ -55,12 +45,7 @@ export function ExaminerDashboard() {
   }, []);
 
   if (loading) {
-    return (
-      <div className="space-y-6">
-        <PageHeader title="Examination Overview" />
-        <BrandedLoader label="Loading assigned examination dossiers..." />
-      </div>
-    );
+    return <BrandedLoader label="Loading assigned examination dossiers..." />;
   }
 
   if (error) return <ErrorStateCard message={error} onRetry={() => window.location.reload()} />;
@@ -69,145 +54,137 @@ export function ExaminerDashboard() {
   const evalByProject = new Map(evaluations.map((e) => [e.projectId, e]));
   const evalCompletionPct = projects.length > 0 ? Math.round((evaluations.length / projects.length) * 100) : 0;
 
+  const q = search.trim().toLowerCase();
+  const visibleProjects = projects.filter((p) => {
+    const scored = evalByProject.has(p.id);
+    const filterMatch =
+      activeFilter === 'ALL' ? true : activeFilter === 'SCORED' ? scored : !scored;
+    const textMatch =
+      !q || `${p.title} ${p.projectCode} ${p.teamName} ${p.departmentCode}`.toLowerCase().includes(q);
+    return filterMatch && textMatch;
+  });
+
   return (
-    <div className="space-y-7">
-      <PageHeader
-        title="Examination Overview"
-        action={
-          <MagneticButton>
-            <Link to="/examiner/evaluate" className="btn-primary text-xs sm:text-sm">
-              <ClipboardCheck className="w-4 h-4" aria-hidden="true" />
-              <span>Submit Evaluation</span>
+    <div className="space-y-5">
+      {/* Unified 2-Row Top White Control Bar */}
+      <DashboardControlBar
+        searchValue={search}
+        onSearchChange={setSearch}
+        searchPlaceholder="Search assigned dossiers, codes, or teams..."
+        onSwapOrReset={() => {
+          setSearch('');
+          setActiveFilter('ALL');
+        }}
+        contextLabel="Examiner Panel"
+        dateLabel={`${defenses.length} SCHEDULED DEFENSES`}
+        countLabel={`${projects.length} ASSIGNED DOSSIERS`}
+        modeTabs={[
+          { id: 'ALL', label: `All (${projects.length})` },
+          { id: 'SCORED', label: `Evaluated (${evaluations.length})` },
+          { id: 'PENDING', label: `Pending (${Math.max(0, projects.length - evaluations.length)})` },
+        ]}
+        activeMode={activeFilter}
+        onModeChange={setActiveFilter}
+        secondaryPillLabel="Defenses"
+        secondaryPillTo="/examiner/defenses"
+        ctaLabel="Submit Evaluation"
+        ctaTo="/examiner/evaluate"
+      />
+
+      {/* Section Header */}
+      <DashboardSectionHeader
+        title="Examination Dossiers"
+        count={visibleProjects.length}
+        rightActions={
+          <>
+            <Link
+              to="/examiner/documents"
+              className="rounded-full bg-[var(--surface-elevated)] border border-[var(--border-hairline)] px-4 py-1.5 text-[10px] font-bold uppercase tracking-wider text-[var(--text-ink)] hover:border-[#d49e2a] transition-colors shadow-xs"
+            >
+              Documents
             </Link>
-          </MagneticButton>
+            <Link
+              to="/examiner/history"
+              className="rounded-full bg-[var(--surface-elevated)] border border-[var(--border-hairline)] px-4 py-1.5 text-[10px] font-bold uppercase tracking-wider text-[var(--text-ink)] hover:border-[#d49e2a] transition-colors shadow-xs"
+            >
+              History ({evaluations.length})
+            </Link>
+          </>
         }
       />
 
-      <RoleHeroBanner
-        eyebrow="Examination Panel · Confidential Dossiers"
-        userName={user?.fullName}
-        title="Assigned Project Defense Panels"
-        subtitle="Inspect assigned final-year project dossiers, confirm scheduled defense logistics, and submit weighted rubric scores cleanly."
-        imageSrc={DBU_MEDIA.defensePresentation.src}
-        imageAlt={DBU_MEDIA.defensePresentation.alt}
-        imageBadge={`${projects.length} Assigned Dossiers · ${evaluations.length} Scored`}
-      />
-
-      {/* Wide Unified 3-Column Strip matching Boardash */}
-      <Reveal delay={0.05}>
-        <SummaryMetricStrip
-          items={[
-            {
-              label: 'Assigned Projects',
-              value: projects.length,
-              suffix: 'Active Dossiers',
-              icon: FolderKanban,
-              tone: 'accent',
-            },
-            {
-              label: 'Scheduled Defenses',
-              value: defenses.length,
-              suffix: 'Upcoming Panels',
-              icon: Calendar,
-            },
-            {
-              label: 'Evaluations Recorded',
-              value: evaluations.length,
-              suffix: 'Submitted Rubrics',
-              icon: Award,
-              tone: 'positive',
-            },
-          ]}
-        />
-      </Reveal>
-
-      <Reveal delay={0.08}>
-        <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
-          <div className="lg:col-span-8 card-surface flex items-center gap-3.5 px-5 py-4 text-xs text-slate-600 dark:text-slate-300">
-            <span className="w-9 h-9 rounded-full bg-[#e8f4fc] dark:bg-[#229ae6]/15 text-[#0b639c] dark:text-[#38bdf8] flex items-center justify-center shrink-0">
-              <Lock className="w-4 h-4" aria-hidden="true" />
-            </span>
-            <div>
-              <span className="font-semibold text-[#0f172a] dark:text-white">
-                Confidentiality Policy (BR-06):{' '}
-              </span>
-              <span>
-                Your examiner identity and rubric notes remain protected from students prior to defense across all API responses and downloads.
-              </span>
-            </div>
-          </div>
-          <div className="lg:col-span-4 card-surface surface-3d p-5 flex items-center">
-            <ProgressRing3D
-              size={88}
-              strokeWidth={8}
-              value={evalCompletionPct}
-              label="Rubric Progress"
-              sublabel={`${evaluations.length} of ${projects.length} projects evaluated`}
+      {/* Signature 68% / 32% Split Grid */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+        <div className="lg:col-span-8 space-y-3.5">
+          {visibleProjects.length === 0 ? (
+            <EmptyState
+              title="No projects match this filter"
+              description="Projects assigned to you for defense examination will appear here."
             />
-          </div>
-        </div>
-      </Reveal>
-
-      {/* 3-Column Assigned Projects Card Grid */}
-      <div className="space-y-4">
-        <Reveal>
-          <div className="flex items-center justify-between gap-3">
-            <h2 className="text-sm font-semibold text-slate-600 dark:text-slate-300">
-              Assigned Examination Projects — {projects.length} Dossier{projects.length === 1 ? '' : 's'}
-            </h2>
-            <Link
-              to="/examiner/defenses"
-              className="text-xs font-semibold text-[#0b639c] dark:text-[#38bdf8] hover:underline whitespace-nowrap"
-            >
-              View Defense Schedule →
-            </Link>
-          </div>
-        </Reveal>
-
-        {projects.length === 0 ? (
-          <EmptyState
-            title="No projects assigned yet"
-            description="Projects assigned to you for defense examination will appear here."
-          />
-        ) : (
-          <ScrollStagger className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
-            {projects.map((p) => {
+          ) : (
+            visibleProjects.map((p) => {
               const df = defenseByProject.get(p.id);
               const ev = evalByProject.get(p.id);
               return (
-                <ScrollStaggerItem key={p.id} className="h-full">
-                  <DashboardEntityCard
-                    title={p.title}
-                    subtitle={`${p.projectCode} · ${p.teamName} (${p.departmentCode})`}
-                    meta={
-                      df
-                        ? `${df.defenseDate} · ${df.startTime}–${df.endTime}`
-                        : 'Defense slot pending'
-                    }
-                    avatarName={p.teamName}
-                    avatarTone="amber"
-                    leftStat={{
-                      label: df
-                        ? df.mode === 'IN_PERSON'
-                          ? df.roomCode ?? 'Campus Room'
-                          : 'Online Panel'
-                        : 'Dossier Ready',
-                      tone: 'blue',
-                    }}
-                    rightStat={
-                      ev
-                        ? { label: `Scored ${ev.totalScore}/100`, tone: 'emerald' }
-                        : { label: 'Evaluation Pending', tone: 'amber' }
-                    }
-                    members={p.members.map((m) => m.fullName)}
-                    actionLabel={ev ? 'View Dossier' : 'Evaluate Project'}
-                    actionTo={ev ? '/examiner/projects' : '/examiner/evaluate'}
-                  />
-                </ScrollStaggerItem>
+                <DashboardTicketCard
+                  key={p.id}
+                  avatarName={p.teamName}
+                  badgeText={p.departmentCode || 'FYP'}
+                  leftCode={p.projectCode}
+                  leftSub={p.teamName}
+                  middleTop={df ? df.mode.replace(/_/g, ' ') : 'DOSSIER READY'}
+                  middleMain={df ? `${df.startTime}–${df.endTime}` : 'SLOT PENDING'}
+                  middleSub={df ? df.defenseDate : 'UNSCHEDULED'}
+                  rightCode={df ? (df.roomCode ?? 'ONLINE') : 'TBA'}
+                  rightSub={ev ? 'Evaluated' : 'Awaiting Score'}
+                  highlightValue={ev ? `${ev.totalScore}/100` : 'PENDING'}
+                  highlightTone={ev ? 'positive' : 'warning'}
+                  actionLabel={ev ? 'VIEW DOSSIER' : 'EVALUATE'}
+                  actionTo={ev ? '/examiner/projects' : '/examiner/evaluate'}
+                  members={p.members.map((m) => m.fullName)}
+                  footerRight={p.title}
+                />
               );
-            })}
-          </ScrollStagger>
-        )}
+            })
+          )}
+        </div>
+
+        <div className="lg:col-span-4">
+          <DashboardInsightPanel
+            fromTopLabel="FROM"
+            fromCode="PANEL"
+            middleStatus={`${evaluations.length} SCORED`}
+            toTopLabel="TO"
+            toCode="GRADED"
+            filterPills={[
+              { id: 'ALL', label: 'All' },
+              { id: 'SCORED', label: 'Evaluated' },
+              { id: 'PENDING', label: 'Pending' },
+            ]}
+            activePill={activeFilter}
+            onPillChange={setActiveFilter}
+            gaugeLabel="RUBRIC PROGRESS"
+            gaugeValue={evalCompletionPct}
+            gaugeMinLabel={`${evaluations.length} DONE`}
+            gaugeMaxLabel={`${projects.length} TOTAL`}
+            footerNote="Confidentiality Policy (BR-06): Examiner identity and notes remain protected from students prior to defense."
+          />
+        </div>
+      </div>
+
+      {/* BR-06 Confidentiality Bar */}
+      <div className="bg-[var(--surface-elevated)] rounded-[20px] border border-[var(--border-hairline)] shadow-[var(--shadow-card)] px-5 py-4 flex items-center gap-3.5 text-xs text-[var(--text-secondary)]">
+        <span className="w-9 h-9 rounded-full bg-[var(--surface-muted)] text-[#d49e2a] flex items-center justify-center shrink-0">
+          <Lock className="w-4 h-4" aria-hidden="true" />
+        </span>
+        <div>
+          <span className="font-bold uppercase tracking-wider text-[var(--text-ink)]">
+            Confidentiality Policy (BR-06):{' '}
+          </span>
+          <span>
+            Your examiner identity and rubric notes remain protected from students prior to defense across all API responses and downloads.
+          </span>
+        </div>
       </div>
     </div>
   );

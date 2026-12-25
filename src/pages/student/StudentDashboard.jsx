@@ -1,7 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import {
-  Activity,
   Calendar,
   CalendarClock,
   FileText,
@@ -9,52 +8,31 @@ import {
   Lock,
   MessageSquare,
   ShieldAlert,
-  ShieldCheck,
-  Upload,
 } from 'lucide-react';
 import { apiClient, extractApiError } from '../../services/apiClient';
-import { useAuth } from '../../context/AuthContext';
 import {
-  AlertBanner,
-  DashboardEntityCard,
   EmptyState,
   formatDate,
-  LoadingRows,
-  PageHeader,
   StatusLabel,
-  SummaryMetricStrip,
   UserAvatar,
 } from '../../components/ui';
 import { DeadlineStatusBadge } from '../../components/shared/ProjectHealthWidgets';
-import { RoleHeroBanner } from '../../components/motion/Scene3D';
-import { ProjectLifecycle3D } from '../../components/3d/ProjectLifecycle3D';
-import { ProgressRing3D } from '../../components/3d/DataVisual3D';
-import { BrandedLoader, ErrorStateCard } from '../../components/3d/StateVisuals';
 import {
-  MagneticButton,
-  Reveal,
-  ScrollStagger,
-  ScrollStaggerItem,
-} from '../../components/motion/Primitives';
-import { DBU_MEDIA } from '../../constants/media';
-
-function deriveStudentStageIndex(status, progress) {
-  const s = status.toUpperCase();
-  if (s.includes('DEFENSE') || s === 'COMPLETED') return 4;
-  if (s.includes('QUALIFIED') || progress >= 85) return 3;
-  if (progress >= 35 || s === 'IN_PROGRESS') return 2;
-  if (s === 'ADVISOR_ASSIGNED' || s === 'PROPOSAL_APPROVED') return 1;
-  return 0;
-}
+  DashboardControlBar,
+  DashboardInsightPanel,
+  DashboardSectionHeader,
+  DashboardTicketCard,
+} from '../../components/shared/UnifiedDashboardShell';
+import { BrandedLoader, ErrorStateCard } from '../../components/3d/StateVisuals';
+import { Reveal } from '../../components/motion/Primitives';
 
 function formatQualificationLabel(status) {
-  if (status === 'QUALIFIED') return 'Qualified';
-  if (status === 'NOT_QUALIFIED') return 'Not Qualified';
-  return 'Pending';
+  if (status === 'QUALIFIED') return 'QUALIFIED';
+  if (status === 'NOT_QUALIFIED') return 'NOT READY';
+  return 'PENDING';
 }
 
 export function StudentDashboard() {
-  const { user } = useAuth();
   const [project, setProject] = useState(null);
   const [proposals, setProposals] = useState([]);
   const [meetings, setMeetings] = useState([]);
@@ -62,6 +40,8 @@ export function StudentDashboard() {
   const [defenses, setDefenses] = useState([]);
   const [health, setHealth] = useState(null);
   const [deadlines, setDeadlines] = useState([]);
+  const [search, setSearch] = useState('');
+  const [activeMode, setActiveMode] = useState('ALL');
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState(null);
 
@@ -98,25 +78,30 @@ export function StudentDashboard() {
   }, []);
 
   if (loading) {
-    return (
-      <div className="space-y-6">
-        <PageHeader title="Student Overview" />
-        <BrandedLoader label="Loading your project workspace..." />
-      </div>
-    );
+    return <BrandedLoader label="Loading your project workspace..." />;
   }
 
   if (error) return <ErrorStateCard message={error} onRetry={() => window.location.reload()} />;
 
   if (!project) {
     return (
-      <div className="space-y-6">
-        <PageHeader title="Student Overview" />
+      <div className="space-y-5">
+        <DashboardControlBar
+          searchValue={search}
+          onSearchChange={setSearch}
+          onSwapOrReset={() => setSearch('')}
+          contextLabel="Student Portal"
+          countLabel="0 TEAMS"
+          modeTabs={[{ id: 'ALL', label: 'Overview' }]}
+          activeMode="ALL"
+          ctaLabel="Form or Join Team"
+          ctaTo="/student/team"
+        />
         <EmptyState
           title="No project team assigned yet"
           description="Form a new 3–4 student project group or join an open team in your department to submit proposals and begin supervision (BR-01)."
           action={
-            <Link to="/student/team" className="btn-primary text-xs">
+            <Link to="/student/team" className="btn-gold-pill px-6 py-2.5 text-xs">
               Form or Join a Team
             </Link>
           }
@@ -128,300 +113,314 @@ export function StudentDashboard() {
   const latestProposal = proposals[0] ?? null;
   const upcomingDefense = defenses[0] ?? null;
   const riskLevel = health?.riskLevel ?? 'LOW';
-  const riskStat =
+  const riskTone =
     riskLevel === 'CRITICAL' || riskLevel === 'HIGH'
-      ? { label: `${riskLevel} RISK`, tone: 'rose' }
+      ? 'danger'
       : riskLevel === 'MEDIUM'
-      ? { label: 'Needs Attention', tone: 'amber' }
-      : { label: 'On Track', tone: 'emerald' };
+      ? 'warning'
+      : 'positive';
+
+  const ticketItems = [
+    {
+      id: 'project',
+      category: 'PROJECT',
+      icon: FolderKanban,
+      badgeText: project.departmentCode || 'FYP',
+      leftCode: project.projectCode,
+      leftSub: project.teamName,
+      middleTop: `${project.progressPercentage}% COMPLETE`,
+      middleMain: project.status.replace(/_/g, ' '),
+      middleSub: `${meetings.length} MEETING${meetings.length === 1 ? '' : 'S'}`,
+      rightCode: formatQualificationLabel(project.defenseQualificationStatus),
+      rightSub: project.advisor ? project.advisor.fullName : 'Advisor Pending',
+      highlightValue: `${project.progressPercentage}%`,
+      highlightTone: 'warning',
+      actionLabel: 'VIEW DETAILS',
+      actionTo: '/student/project',
+      members: project.members.map((m) => m.fullName),
+      footerRight: project.title,
+      searchText: `${project.title} ${project.projectCode} ${project.teamName} ${project.domain}`,
+    },
+    {
+      id: 'health',
+      category: 'MILESTONES',
+      icon: ShieldAlert,
+      badgeText: 'HEALTH',
+      leftCode: `RISK ${health?.riskScore ?? 0}`,
+      leftSub: `${health?.reasons?.length ?? 0} Factor(s)`,
+      middleTop: 'STATUS CHECK',
+      middleMain: riskLevel,
+      middleSub: `${deadlines.length} DEADLINE${deadlines.length === 1 ? '' : 'S'}`,
+      rightCode: 'TRACK',
+      rightSub: 'Milestones',
+      highlightValue: riskLevel,
+      highlightTone: riskTone,
+      actionLabel: 'VIEW HEALTH',
+      actionTo: '/student/milestones',
+      footerRight: health?.summary ?? 'Monitoring active project milestones and meeting cadence.',
+      searchText: `health risk milestones deadlines ${health?.summary ?? ''}`,
+    },
+    {
+      id: 'proposal',
+      category: 'PROJECT',
+      icon: FileText,
+      badgeText: 'PROPOSAL',
+      leftCode: latestProposal ? `V${latestProposal.versionNumber}` : 'NONE',
+      leftSub: `${proposals.length} Version(s)`,
+      middleTop: 'REVIEW FLOW',
+      middleMain: latestProposal ? latestProposal.status.replace(/_/g, ' ') : 'NOT SUBMITTED',
+      middleSub: 'TITLE CHECK',
+      rightCode: 'ADVISOR',
+      rightSub: latestProposal ? formatDate(latestProposal.updatedAt || latestProposal.createdAt) : 'Pending',
+      highlightValue: latestProposal ? latestProposal.status.split('_')[0] : 'DRAFT',
+      highlightTone: latestProposal?.status === 'APPROVED' ? 'positive' : 'warning',
+      actionLabel: 'OPEN PROPOSAL',
+      actionTo: '/student/proposal',
+      footerRight: latestProposal?.title ?? 'No proposal submitted yet.',
+      searchText: `proposal ${latestProposal?.title ?? ''} ${latestProposal?.status ?? ''}`,
+    },
+    {
+      id: 'defense',
+      category: 'DEFENSE',
+      icon: Calendar,
+      badgeText: 'DEFENSE',
+      leftCode: upcomingDefense ? upcomingDefense.defenseDate : 'PENDING',
+      leftSub: upcomingDefense ? `${upcomingDefense.startTime}–${upcomingDefense.endTime}` : 'Awaiting Slot',
+      middleTop: upcomingDefense ? upcomingDefense.mode.replace(/_/g, ' ') : 'BR-06 POLICY',
+      middleMain: upcomingDefense ? (upcomingDefense.roomCode ?? 'ONLINE') : 'QUALIFICATION',
+      middleSub: 'EXAMINER CONFIDENTIAL',
+      rightCode: 'PANEL',
+      rightSub: upcomingDefense ? (upcomingDefense.building ?? 'Video Call') : 'Anonymous',
+      highlightValue: upcomingDefense ? 'BOOKED' : 'TBA',
+      highlightTone: upcomingDefense ? 'positive' : 'default',
+      actionLabel: 'VIEW DEFENSE',
+      actionTo: '/student/defense',
+      footerRight: 'Examiner identity protected prior to defense (BR-06).',
+      searchText: `defense schedule room online anonymous ${upcomingDefense?.defenseDate ?? ''}`,
+    },
+  ];
+
+  const q = search.trim().toLowerCase();
+  const visibleTickets = ticketItems.filter((item) => {
+    const modeMatch = activeMode === 'ALL' || item.category === activeMode;
+    const textMatch = !q || item.searchText.toLowerCase().includes(q);
+    return modeMatch && textMatch;
+  });
 
   return (
-    <div className="space-y-7">
-      <PageHeader
-        title="Student Overview"
-        action={
-          <MagneticButton>
-            <Link to="/student/documents" className="btn-primary text-xs sm:text-sm">
-              <Upload className="w-4 h-4" aria-hidden="true" />
-              <span>Submit Document</span>
+    <div className="space-y-5">
+      {/* Unified 2-Row Top White Control Bar */}
+      <DashboardControlBar
+        searchValue={search}
+        onSearchChange={setSearch}
+        searchPlaceholder="Search project, proposal, deadlines, or defense..."
+        onSwapOrReset={() => {
+          setSearch('');
+          setActiveMode('ALL');
+        }}
+        contextLabel={project.departmentCode || 'DBU'}
+        dateLabel={`AY ${project.academicYear}`}
+        countLabel={`${project.members.length} TEAM MEMBER${project.members.length === 1 ? '' : 'S'}`}
+        modeTabs={[
+          { id: 'ALL', label: 'All Items' },
+          { id: 'PROJECT', label: 'Project' },
+          { id: 'MILESTONES', label: 'Health' },
+          { id: 'DEFENSE', label: 'Defense' },
+        ]}
+        activeMode={activeMode}
+        onModeChange={setActiveMode}
+        secondaryPillLabel="My Project"
+        secondaryPillTo="/student/project"
+        ctaLabel="Submit Document"
+        ctaTo="/student/documents"
+      />
+
+      {/* Section Title Row */}
+      <DashboardSectionHeader
+        title="Workspace Items"
+        count={visibleTickets.length}
+        rightActions={
+          <>
+            <Link
+              to="/student/meetings"
+              className="rounded-full bg-[var(--surface-elevated)] border border-[var(--border-hairline)] px-4 py-1.5 text-[10px] font-bold uppercase tracking-wider text-[var(--text-ink)] hover:border-[#d49e2a] transition-colors shadow-xs"
+            >
+              Meetings ({meetings.length})
             </Link>
-          </MagneticButton>
+            <Link
+              to="/student/feedback"
+              className="rounded-full bg-[var(--surface-elevated)] border border-[var(--border-hairline)] px-4 py-1.5 text-[10px] font-bold uppercase tracking-wider text-[var(--text-ink)] hover:border-[#d49e2a] transition-colors shadow-xs"
+            >
+              Feedback ({feedback.length})
+            </Link>
+          </>
         }
       />
 
-      <RoleHeroBanner
-        eyebrow={`Project Workspace · ${project.projectCode}`}
-        userName={user?.fullName}
-        title={project.title}
-        subtitle={`Track supervision milestones, respond to advisor feedback, upload versioned deliverables, and prepare for your upcoming defense (${project.teamName}).`}
-        imageSrc={DBU_MEDIA.studentTeam.src}
-        imageAlt={DBU_MEDIA.studentTeam.alt}
-        imageBadge={`${project.progressPercentage}% Progress · ${project.members.length} Members`}
-      />
-
-      {/* 3D Project Lifecycle & Progress Ring */}
-      <Reveal delay={0.04}>
-        <div className="grid grid-cols-1 xl:grid-cols-12 gap-5 items-stretch">
-          <div className="xl:col-span-8">
-            <ProjectLifecycle3D
-              activeIndex={deriveStudentStageIndex(project.status, project.progressPercentage)}
-              title="Project Supervision Stages"
+      {/* Signature 68% / 32% Split Grid */}
+      <div className="grid grid-cols-1 lg:grid-cols-12 gap-5 items-stretch">
+        <div className="lg:col-span-8 space-y-3.5">
+          {visibleTickets.length === 0 ? (
+            <EmptyState
+              title="No matching workspace items"
+              description="Clear your search filter or switch tabs to inspect your project milestones and defense status."
             />
-          </div>
-          <div className="xl:col-span-4 card-surface surface-3d p-5 sm:p-6 flex flex-col justify-center">
-            <ProgressRing3D
-              value={project.progressPercentage}
-              label="Overall Completion"
-              sublabel={`Status: ${project.status.replace(/_/g, ' ')} · Advisor Qualification: ${formatQualificationLabel(project.defenseQualificationStatus)}`}
-            />
-          </div>
+          ) : (
+            visibleTickets.map((item) => <DashboardTicketCard key={item.id} {...item} />)
+          )}
         </div>
-      </Reveal>
 
-      {/* Wide Unified 3-Column Strip matching Boardash */}
-      <Reveal delay={0.08}>
-        <SummaryMetricStrip
-          items={[
-            {
-              label: 'Project Completion',
-              value: `${project.progressPercentage}%`,
-              suffix: project.status.replace(/_/g, ' '),
-              icon: Activity,
-              tone: 'accent',
-            },
-            {
-              label: 'Defense Qualification',
-              value: formatQualificationLabel(project.defenseQualificationStatus),
-              suffix: project.advisor ? project.advisor.fullName : 'Advisor Pending',
-              icon: ShieldCheck,
-              tone:
-                project.defenseQualificationStatus === 'QUALIFIED'
-                  ? 'positive'
-                  : project.defenseQualificationStatus === 'NOT_QUALIFIED'
-                  ? 'danger'
-                  : 'warning',
-            },
-            {
-              label: 'Supervision Meetings',
-              value: meetings.length,
-              suffix: 'Weekly Logs',
-              icon: Calendar,
-            },
-          ]}
-        />
-      </Reveal>
-
-      {/* Section Subheader + 3-Column Core Project Cards */}
-      <div className="space-y-4">
-        <Reveal>
-          <div className="flex items-center justify-between gap-3">
-            <h2 className="text-sm font-semibold text-slate-600 dark:text-slate-300">
-              {project.projectCode} · {project.teamName} ({project.departmentName})
-            </h2>
-            <span className="text-xs font-mono-tabular text-slate-400">
-              Academic Year {project.academicYear}
-            </span>
-          </div>
-        </Reveal>
-
-        <ScrollStagger className="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-5">
-          {/* Card 1: Active Project & Team Roster */}
-          <ScrollStaggerItem className="h-full">
-            <DashboardEntityCard
-              title={project.title}
-              subtitle={project.domain}
-              meta={project.advisor ? `Advisor: ${project.advisor.fullName}` : 'Advisor assignment pending'}
-              icon={FolderKanban}
-              leftStat={{
-                label: `${project.progressPercentage}% Progress`,
-                tone: 'blue',
-              }}
-              rightStat={{
-                label: project.finalGrade ? `Final: ${project.finalScore} (${project.finalGrade})` : 'Active Project',
-                tone: project.finalGrade ? 'emerald' : 'slate',
-              }}
-              members={project.members.map((m) => m.fullName)}
-              actionLabel="View Project Dossier"
-              actionTo="/student/project"
-            />
-          </ScrollStaggerItem>
-
-          {/* Card 2: Project Early-Warning Health */}
-          <ScrollStaggerItem className="h-full">
-            <DashboardEntityCard
-              title="Project Health & Status"
-              subtitle={health?.summary ?? 'Monitoring active project milestones and meeting cadence.'}
-              meta={`Risk Score: ${health?.riskScore ?? 0} / 100`}
-              icon={ShieldAlert}
-              leftStat={{
-                label: `${health?.reasons.length ?? 0} Risk Factor(s)`,
-                tone: 'blue',
-              }}
-              rightStat={riskStat}
-              actionLabel="View Deadlines & Health"
-              actionTo="/student/milestones"
-            >
-              <p className="text-xs text-slate-500 dark:text-slate-400 line-clamp-2 leading-relaxed">
-                {health?.recommendedAction ?? 'Continue weekly supervision cadence and milestone submissions.'}
-              </p>
-            </DashboardEntityCard>
-          </ScrollStaggerItem>
-
-          {/* Card 3: Defense Schedule (BR-06 strictly anonymous examiner) */}
-          <ScrollStaggerItem className="h-full">
-            <DashboardEntityCard
-              title={upcomingDefense ? 'Defense Scheduled' : 'Defense Pending'}
-              subtitle={
-                upcomingDefense
-                  ? upcomingDefense.mode === 'IN_PERSON'
-                    ? `${upcomingDefense.roomCode ?? 'TBA'} · ${upcomingDefense.building ?? ''}`
-                    : upcomingDefense.onlineMeetingLink ?? 'Online Video Defense'
-                  : 'Awaiting advisor defense qualification clearance'
-              }
-              meta={
-                upcomingDefense
-                  ? `${upcomingDefense.defenseDate} · ${upcomingDefense.startTime}–${upcomingDefense.endTime}`
-                  : 'BR-06 Confidential Panel'
-              }
-              icon={Calendar}
-              leftStat={{
-                label: upcomingDefense
-                  ? upcomingDefense.mode === 'IN_PERSON'
-                    ? 'In-Person Session'
-                    : 'Online Session'
-                  : 'Not Yet Scheduled',
-                tone: 'blue',
-              }}
-              rightStat={{
-                label: 'Examiner Confidential',
-                tone: 'slate',
-              }}
-              actionLabel="View Defense Logistics"
-              actionTo="/student/defense"
-            >
-              <div className="flex items-center gap-1.5 text-[11px] text-slate-500 dark:text-slate-400">
-                <Lock className="w-3.5 h-3.5 text-slate-400 shrink-0" aria-hidden="true" />
-                <span>Examiner identity protected prior to defense (BR-06).</span>
-              </div>
-            </DashboardEntityCard>
-          </ScrollStaggerItem>
-        </ScrollStagger>
+        <div className="lg:col-span-4">
+          <DashboardInsightPanel
+            fromTopLabel="FROM"
+            fromCode="PROP"
+            middleStatus={project.status.replace(/_/g, ' ')}
+            toTopLabel="TO"
+            toCode="DEFENSE"
+            filterPills={[
+              { id: 'ALL', label: 'All' },
+              { id: 'MILESTONES', label: 'Health' },
+              { id: 'DEFENSE', label: 'Defense' },
+            ]}
+            activePill={activeMode === 'PROJECT' ? 'ALL' : activeMode}
+            onPillChange={(id) => setActiveMode(id)}
+            gaugeLabel="PROJECT COMPLETION"
+            gaugeValue={project.progressPercentage}
+            gaugeMinLabel={`${meetings.length} LOGS`}
+            gaugeMaxLabel={`${project.progressPercentage}%`}
+            footerNote={
+              project.advisor
+                ? `Supervised by ${project.advisor.fullName}. Qualification: ${formatQualificationLabel(project.defenseQualificationStatus)}.`
+                : 'Advisor assignment pending by Department Coordinator.'
+            }
+          />
+        </div>
       </div>
 
-      {/* Bottom Panels: Upcoming Deadlines + Proposals + Recent Feedback */}
+      {/* Supporting Bottom Cards: Deadlines + Proposal + Feedback */}
       <Reveal>
         <div className="grid grid-cols-1 lg:grid-cols-12 gap-5">
-        <div className="lg:col-span-5 card-surface p-6 space-y-4">
-          <div className="flex items-center justify-between gap-3">
-            <div className="flex items-center gap-2">
-              <CalendarClock className="w-4 h-4 text-[#1a7cf2]" aria-hidden="true" />
-              <h2 className="text-sm font-bold text-slate-800 dark:text-white">
-                Upcoming Deadlines
-              </h2>
+          <div className="lg:col-span-5 bg-[var(--surface-elevated)] rounded-[20px] p-5 border border-[var(--border-hairline)] shadow-[var(--shadow-card)] space-y-3.5">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <CalendarClock className="w-4 h-4 text-[#d49e2a]" aria-hidden="true" />
+                <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--text-ink)]">
+                  Upcoming Deadlines
+                </h3>
+              </div>
+              <Link
+                to="/student/milestones"
+                className="text-[11px] font-bold text-[#c6911e] dark:text-[#dfb044] hover:underline"
+              >
+                All Milestones →
+              </Link>
             </div>
-            <Link
-              to="/student/milestones"
-              className="text-xs font-semibold text-[#1a7cf2] dark:text-blue-400 hover:underline"
-            >
-              All Milestones →
-            </Link>
-          </div>
-          {deadlines.length === 0 ? (
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              All scheduled milestone deadlines are complete.
-            </p>
-          ) : (
-            <div className="divide-y divide-slate-100 dark:divide-slate-800">
-              {deadlines.slice(0, 4).map((d) => (
-                <div key={d.id} className="py-2.5 first:pt-0 last:pb-0 flex items-center justify-between gap-3">
-                  <div className="min-w-0">
-                    <div className="text-xs font-semibold text-slate-800 dark:text-white truncate">
-                      {d.title}
+            {deadlines.length === 0 ? (
+              <p className="text-xs text-[var(--text-secondary)]">
+                All scheduled milestone deadlines are complete.
+              </p>
+            ) : (
+              <div className="divide-y divide-[var(--border-hairline)]">
+                {deadlines.slice(0, 4).map((d) => (
+                  <div key={d.id} className="py-2.5 first:pt-0 last:pb-0 flex items-center justify-between gap-3">
+                    <div className="min-w-0">
+                      <div className="text-xs font-semibold text-[var(--text-ink)] truncate">
+                        {d.title}
+                      </div>
+                      <div className="text-[11px] font-mono-tabular text-[var(--text-secondary)]">
+                        Due {d.dueDate}
+                      </div>
                     </div>
-                    <div className="text-[11px] font-mono-tabular text-slate-400">
-                      Due {d.dueDate}
+                    <DeadlineStatusBadge status={d.deadlineStatus} daysRemaining={d.daysRemaining} />
+                  </div>
+                ))}
+              </div>
+            )}
+          </div>
+
+          <div className="lg:col-span-3 bg-[var(--surface-elevated)] rounded-[20px] p-5 border border-[var(--border-hairline)] shadow-[var(--shadow-card)] space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <FileText className="w-4 h-4 text-[#d49e2a]" aria-hidden="true" />
+                <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--text-ink)]">
+                  Latest Proposal
+                </h3>
+              </div>
+              <Link
+                to="/student/proposal"
+                className="text-[11px] font-bold text-[#c6911e] dark:text-[#dfb044] hover:underline"
+              >
+                ({proposals.length}) →
+              </Link>
+            </div>
+            {latestProposal ? (
+              <div className="rounded-2xl bg-[var(--surface-muted)] p-4 space-y-2">
+                <div className="flex items-center justify-between text-[11px]">
+                  <span className="font-mono-tabular font-bold text-[var(--text-ink)]">
+                    v{latestProposal.versionNumber}
+                  </span>
+                  <StatusLabel status={latestProposal.status} />
+                </div>
+                <div className="text-xs font-semibold text-[var(--text-ink)]">
+                  {latestProposal.title}
+                </div>
+                {latestProposal.reviewComments && (
+                  <p className="text-[11px] text-[var(--text-secondary)] line-clamp-2">
+                    {latestProposal.reviewComments}
+                  </p>
+                )}
+              </div>
+            ) : (
+              <p className="text-xs text-[var(--text-secondary)]">No proposal submitted yet.</p>
+            )}
+          </div>
+
+          <div className="lg:col-span-4 bg-[var(--surface-elevated)] rounded-[20px] p-5 border border-[var(--border-hairline)] shadow-[var(--shadow-card)] space-y-3">
+            <div className="flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2">
+                <MessageSquare className="w-4 h-4 text-[#d49e2a]" aria-hidden="true" />
+                <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--text-ink)]">
+                  Recent Feedback
+                </h3>
+              </div>
+              <Link
+                to="/student/feedback"
+                className="text-[11px] font-bold text-[#c6911e] dark:text-[#dfb044] hover:underline"
+              >
+                View all →
+              </Link>
+            </div>
+            {feedback.length === 0 ? (
+              <p className="text-xs text-[var(--text-secondary)]">
+                No advisor feedback recorded yet.
+              </p>
+            ) : (
+              <div className="divide-y divide-[var(--border-hairline)]">
+                {feedback.slice(0, 2).map((f) => (
+                  <div key={f.id} className="py-2.5 first:pt-0 last:pb-0 flex items-start gap-2.5">
+                    <UserAvatar name={f.authorName} src={f.authorAvatarUrl} size="sm" tone="emerald" />
+                    <div className="min-w-0 flex-1">
+                      <div className="flex items-center justify-between gap-2 text-[11px]">
+                        <span className="font-semibold text-[var(--text-ink)] truncate">
+                          {f.authorName}
+                        </span>
+                        <span className="font-mono-tabular text-[var(--text-secondary)] shrink-0">
+                          {formatDate(f.createdAt)}
+                        </span>
+                      </div>
+                      <p className="mt-0.5 text-xs text-[var(--text-secondary)] line-clamp-2">
+                        {f.content}
+                      </p>
                     </div>
                   </div>
-                  <DeadlineStatusBadge status={d.deadlineStatus} daysRemaining={d.daysRemaining} />
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
-
-        <div className="lg:col-span-3 card-surface p-6 space-y-3">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <FileText className="w-4 h-4 text-[#1a7cf2]" aria-hidden="true" />
-              <h2 className="text-sm font-bold text-slate-800 dark:text-white">Latest Proposal</h2>
-            </div>
-            <Link
-              to="/student/proposal"
-              className="text-xs font-semibold text-[#1a7cf2] dark:text-blue-400 hover:underline"
-            >
-              History ({proposals.length}) →
-            </Link>
-          </div>
-          {latestProposal ? (
-            <div className="rounded-xl bg-[#f5f6fa] dark:bg-slate-900/60 border border-slate-200/70 dark:border-slate-800 p-4 space-y-2">
-              <div className="flex items-center justify-between text-[11px]">
-                <span className="font-mono-tabular font-semibold text-slate-600 dark:text-slate-300">
-                  v{latestProposal.versionNumber}
-                </span>
-                <StatusLabel status={latestProposal.status} />
+                ))}
               </div>
-              <div className="text-xs font-semibold text-slate-800 dark:text-white">
-                {latestProposal.title}
-              </div>
-              {latestProposal.reviewComments && (
-                <p className="text-[11px] text-slate-500 dark:text-slate-400 line-clamp-2">
-                  {latestProposal.reviewComments}
-                </p>
-              )}
+            )}
+            <div className="pt-2 border-t border-[var(--border-hairline)] flex items-center gap-1.5 text-[10px] text-[var(--text-secondary)]">
+              <Lock className="w-3 h-3 shrink-0" aria-hidden="true" />
+              <span>Examiner identities hidden prior to defense (BR-06).</span>
             </div>
-          ) : (
-            <p className="text-xs text-slate-500 dark:text-slate-400">No proposal submitted yet.</p>
-          )}
-        </div>
-
-        <div className="lg:col-span-4 card-surface p-6 space-y-3">
-          <div className="flex items-center justify-between gap-2">
-            <div className="flex items-center gap-2">
-              <MessageSquare className="w-4 h-4 text-[#1a7cf2]" aria-hidden="true" />
-              <h2 className="text-sm font-bold text-slate-800 dark:text-white">Recent Feedback</h2>
-            </div>
-            <Link
-              to="/student/feedback"
-              className="text-xs font-semibold text-[#1a7cf2] dark:text-blue-400 hover:underline"
-            >
-              View all →
-            </Link>
           </div>
-          {feedback.length === 0 ? (
-            <p className="text-xs text-slate-500 dark:text-slate-400">
-              No advisor feedback recorded yet.
-            </p>
-          ) : (
-            <div className="divide-y divide-slate-100 dark:divide-slate-800">
-              {feedback.slice(0, 2).map((f) => (
-                <div key={f.id} className="py-2.5 first:pt-0 last:pb-0 flex items-start gap-2.5">
-                  <UserAvatar name={f.authorName} src={f.authorAvatarUrl} size="sm" tone="emerald" />
-                  <div className="min-w-0 flex-1">
-                    <div className="flex items-center justify-between gap-2 text-[11px] text-slate-400">
-                      <span className="font-semibold text-slate-800 dark:text-white truncate">
-                        {f.authorName}
-                      </span>
-                      <span className="font-mono-tabular shrink-0">{formatDate(f.createdAt)}</span>
-                    </div>
-                    <p className="mt-0.5 text-xs text-slate-600 dark:text-slate-300 line-clamp-2">
-                      {f.content}
-                    </p>
-                  </div>
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
         </div>
       </Reveal>
     </div>

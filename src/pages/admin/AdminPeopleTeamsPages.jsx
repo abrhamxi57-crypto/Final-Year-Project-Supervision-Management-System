@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Plus, Search } from 'lucide-react';
+import { Check, Plus, Search, Upload, UserCheck, X } from 'lucide-react';
 import { apiClient, extractApiError } from '../../services/apiClient';
 import {
   AlertBanner,
@@ -29,6 +29,80 @@ export function AdminStudentsPage() {
   const [departmentId, setDepartmentId] = useState('');
   const [gpa, setGpa] = useState('3.50');
   const [saving, setSaving] = useState(false);
+
+  const [importOpen, setImportOpen] = useState(false);
+  const [importCsvText, setImportCsvText] = useState(
+    'fullName,email,studentNumber,program,gpa\nAbebe Kebede,abebe.k@dbu.edu.et,UG-2023-0901,B.Sc. Software Engineering,3.4'
+  );
+  const [importing, setImporting] = useState(false);
+
+  const handleToggleStudentStatus = async (s, nextStatus) => {
+    setBanner(null);
+    try {
+      await apiClient.patch(`/students/${s.id}/status`, { accountStatus: nextStatus });
+      setBanner({ kind: 'success', text: `${s.fullName} set to ${nextStatus}.` });
+      await load();
+    } catch (err) {
+      setBanner({ kind: 'error', text: extractApiError(err) });
+    }
+  };
+
+  const handleToggleEligible = async (s) => {
+    setBanner(null);
+    const nextElig = !(s.isFinalYearEligible !== false);
+    try {
+      await apiClient.patch(`/students/${s.id}/status`, {
+        isFinalYearEligible: nextElig,
+        academicStatus: nextElig ? 'ELIGIBLE' : 'INELIGIBLE',
+      });
+      setBanner({
+        kind: 'success',
+        text: `${s.fullName} marked ${nextElig ? 'eligible' : 'ineligible'} for final-year projects.`,
+      });
+      await load();
+    } catch (err) {
+      setBanner({ kind: 'error', text: extractApiError(err) });
+    }
+  };
+
+  const handleBulkImport = async (e) => {
+    e.preventDefault();
+    setImporting(true);
+    setBanner(null);
+    try {
+      const lines = importCsvText
+        .split(/\r?\n/)
+        .map((l) => l.trim())
+        .filter(Boolean);
+      const hasHeader = lines[0]?.toLowerCase().includes('fullname');
+      const dataLines = hasHeader ? lines.slice(1) : lines;
+      const rows = dataLines.map((line) => {
+        const [fn, em, num, prog, g] = line.split(',').map((c) => c?.trim() ?? '');
+        return {
+          fullName: fn,
+          email: em,
+          studentNumber: num,
+          program: prog || undefined,
+          gpa: Number(g || 3.0),
+        };
+      });
+      const res = await apiClient.post('/students/import', {
+        departmentId: Number(departmentId) || undefined,
+        academicYear: '2026-2027',
+        students: rows,
+      });
+      setImportOpen(false);
+      setBanner({
+        kind: 'success',
+        text: `Bulk import complete: ${res.data.importedCount} imported, ${res.data.skippedCount} skipped.`,
+      });
+      await load();
+    } catch (err) {
+      setBanner({ kind: 'error', text: extractApiError(err) });
+    } finally {
+      setImporting(false);
+    }
+  };
 
   const load = async () => {
     try {
@@ -98,10 +172,16 @@ export function AdminStudentsPage() {
         title="Undergraduate Students"
         subtitle="Manage final-year student roster, academic standing, and project team assignments."
         action={
-          <button type="button" onClick={() => setOpen(true)} className="btn-primary text-xs sm:text-sm">
-            <Plus className="w-4 h-4" aria-hidden="true" />
-            <span>Register Student</span>
-          </button>
+          <div className="flex flex-wrap items-center gap-2">
+            <button type="button" onClick={() => setImportOpen(true)} className="btn-secondary text-xs sm:text-sm">
+              <Upload className="w-4 h-4" aria-hidden="true" />
+              <span>Bulk Import CSV</span>
+            </button>
+            <button type="button" onClick={() => setOpen(true)} className="btn-primary text-xs sm:text-sm">
+              <Plus className="w-4 h-4" aria-hidden="true" />
+              <span>Register Student</span>
+            </button>
+          </div>
         }
       />
 
@@ -140,6 +220,7 @@ export function AdminStudentsPage() {
                 <th className="py-3 px-4">Name &amp; Email</th>
                 <th className="py-3 px-4">Department / Program</th>
                 <th className="py-3 px-4 text-right">GPA</th>
+                <th className="py-3 px-4">Account / Eligibility</th>
                 <th className="py-3 px-5">Assigned Team</th>
               </tr>
             </thead>
@@ -173,6 +254,37 @@ export function AdminStudentsPage() {
                   </td>
                   <td className="py-3.5 px-4 text-right font-mono-tabular text-xs font-bold text-[#0a2540] dark:text-white">
                     {s.gpa.toFixed(2)}
+                  </td>
+                  <td className="py-3.5 px-4 text-xs whitespace-nowrap">
+                    <div className="flex flex-wrap items-center gap-1.5">
+                      <button
+                        type="button"
+                        onClick={() =>
+                          handleToggleStudentStatus(
+                            s,
+                            s.accountStatus === 'INACTIVE' ? 'ACTIVE' : 'INACTIVE'
+                          )
+                        }
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-semibold cursor-pointer ${
+                          s.accountStatus === 'INACTIVE'
+                            ? 'bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300'
+                            : 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300'
+                        }`}
+                      >
+                        {s.accountStatus === 'INACTIVE' ? 'Inactive' : 'Active'}
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleToggleEligible(s)}
+                        className={`px-2 py-0.5 rounded-full text-[10px] font-semibold cursor-pointer ${
+                          s.isFinalYearEligible === false
+                            ? 'bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300'
+                            : 'bg-sky-50 dark:bg-sky-950/60 text-sky-700 dark:text-sky-300'
+                        }`}
+                      >
+                        {s.isFinalYearEligible === false ? 'Ineligible' : 'Eligible'}
+                      </button>
+                    </div>
                   </td>
                   <td className="py-3.5 px-5 text-xs">
                     {s.teamName ? (
@@ -318,6 +430,31 @@ export function AdminStudentsPage() {
           </div>
         </form>
       </Modal>
+
+      <Modal
+        open={importOpen}
+        title="Bulk Import Students (CSV)"
+        subtitle="SRS FR-78 / FR-82 / FR-83: Paste CSV rows (fullName,email,studentNumber,program,gpa). Duplicate IDs and emails are automatically skipped."
+        onClose={() => setImportOpen(false)}
+      >
+        <form onSubmit={handleBulkImport} className="space-y-4">
+          <textarea
+            rows={7}
+            required
+            value={importCsvText}
+            onChange={(e) => setImportCsvText(e.target.value)}
+            className="input-field font-mono-tabular text-xs"
+          />
+          <div className="flex justify-end gap-2.5 pt-2">
+            <button type="button" onClick={() => setImportOpen(false)} className="btn-secondary">
+              Cancel
+            </button>
+            <button type="submit" disabled={importing} className="btn-primary">
+              {importing ? 'Importing...' : 'Run Import'}
+            </button>
+          </div>
+        </form>
+      </Modal>
     </div>
   );
 }
@@ -327,6 +464,11 @@ export function AdminTeamsPage() {
   const [teams, setTeams] = useState([]);
   const [students, setStudents] = useState([]);
   const [departments, setDepartments] = useState([]);
+  const [advisors, setAdvisors] = useState([]);
+  const [workloadCfg, setWorkloadCfg] = useState({
+    creditHoursPerSupervisedTeam: 1.5,
+    maxCombinedCreditHours: 15,
+  });
   const [loading, setLoading] = useState(true);
   const [banner, setBanner] = useState(null);
 
@@ -338,17 +480,49 @@ export function AdminTeamsPage() {
   const [formError, setFormError] = useState(null);
   const [saving, setSaving] = useState(false);
 
+  const [assignTeam, setAssignTeam] = useState(null);
+  const [assignAdvisorId, setAssignAdvisorId] = useState('');
+  const [assignNotes, setAssignNotes] = useState('');
+  const [overrideWorkload, setOverrideWorkload] = useState(false);
+  const [assignError, setAssignError] = useState(null);
+  const [assigning, setAssigning] = useState(false);
+
+  const handleTeamApproval = async (team, status) => {
+    setBanner(null);
+    try {
+      await apiClient.post(`/teams/${team.id}/approval`, {
+        status,
+        comments:
+          status === 'APPROVED'
+            ? 'Team composition verified and approved by Department Head.'
+            : 'Please revise team composition or proposal details and resubmit.',
+      });
+      setBanner({
+        kind: 'success',
+        text: `Team ${team.name} marked ${status}. Members notified.`,
+      });
+      await load();
+    } catch (err) {
+      setBanner({ kind: 'error', text: extractApiError(err) });
+    }
+  };
+
   const load = async () => {
     try {
       setLoading(true);
-      const [tRes, sRes, dRes] = await Promise.all([
+      const [tRes, sRes, dRes, aRes] = await Promise.all([
         apiClient.get('/teams'),
         apiClient.get('/students'),
         apiClient.get('/departments'),
+        apiClient.get('/advisors/workload'),
       ]);
       setTeams(tRes.data.teams);
       setStudents(sRes.data.students);
       setDepartments(dRes.data.departments);
+      setAdvisors(aRes.data.advisors);
+      if (aRes.data.workloadFormulaConfig) {
+        setWorkloadCfg(aRes.data.workloadFormulaConfig);
+      }
       if (dRes.data.departments.length > 0 && !departmentId) {
         setDepartmentId(String(dRes.data.departments[0].id));
       }
@@ -383,7 +557,7 @@ export function AdminTeamsPage() {
     }
     setSaving(true);
     try {
-      await apiClient.post('/teams', {
+      const res = await apiClient.post('/teams', {
         name: teamName.trim(),
         academicYear: '2026-2027',
         departmentId: Number(departmentId),
@@ -394,12 +568,86 @@ export function AdminTeamsPage() {
       setTeamName('');
       setInitialTitle('');
       setSelectedStudentIds([]);
-      setBanner({ kind: 'success', text: 'Project team formed and initialized.' });
+      setBanner({ kind: 'success', text: 'Project team formed. Select an advisor to assign right away.' });
       await load();
+      if (res.data?.team && res.data?.project && advisors.length > 0) {
+        setAssignError(null);
+        setAssignNotes('');
+        setOverrideWorkload(false);
+        setAssignAdvisorId(String(advisors[0].id));
+        setAssignTeam({
+          ...res.data.team,
+          project: {
+            ...res.data.project,
+            advisor: null,
+          },
+        });
+      }
     } catch (err) {
       setFormError(extractApiError(err));
     } finally {
       setSaving(false);
+    }
+  };
+
+  const openAssignModal = (team) => {
+    setAssignError(null);
+    setAssignNotes('');
+    setOverrideWorkload(false);
+    const currentAdvId = team.project?.advisor?.advisorId;
+    setAssignAdvisorId(String(currentAdvId ?? advisors[0]?.id ?? ''));
+    setAssignTeam(team);
+  };
+
+  const selectedAssignAdvisor = advisors.find((a) => String(a.id) === assignAdvisorId) ?? null;
+  const sameAdvisorAlready = Boolean(
+    assignTeam?.project?.advisor?.advisorId &&
+      selectedAssignAdvisor &&
+      assignTeam.project.advisor.advisorId === selectedAssignAdvisor.id
+  );
+  const projectedTeams = selectedAssignAdvisor
+    ? selectedAssignAdvisor.activeTeamCount + (sameAdvisorAlready ? 0 : 1)
+    : 0;
+  const projectedCredits = selectedAssignAdvisor
+    ? Number(
+        (
+          selectedAssignAdvisor.teachingCreditHours +
+          projectedTeams * workloadCfg.creditHoursPerSupervisedTeam
+        ).toFixed(2)
+      )
+    : 0;
+  const projectedOverCapacity = Boolean(
+    selectedAssignAdvisor &&
+      (projectedTeams > selectedAssignAdvisor.maxTeamCapacity ||
+        projectedCredits > workloadCfg.maxCombinedCreditHours)
+  );
+
+  const handleAssignAdvisor = async (e) => {
+    e.preventDefault();
+    if (!assignTeam?.project?.id || !assignAdvisorId) return;
+    setAssigning(true);
+    setAssignError(null);
+    try {
+      const res = await apiClient.post('/advisor-assignments', {
+        projectId: assignTeam.project.id,
+        advisorId: Number(assignAdvisorId),
+        notes: assignNotes.trim() || undefined,
+        overrideWorkload,
+      });
+      setAssignTeam(null);
+      setAssignNotes('');
+      setOverrideWorkload(false);
+      setBanner({
+        kind: 'success',
+        text: res.data.workloadWarning
+          ? `Advisor assigned to ${assignTeam.name} (${res.data.workloadWarning}).`
+          : `Advisor assigned to ${assignTeam.name}. Team and advisor have been notified.`,
+      });
+      await load();
+    } catch (err) {
+      setAssignError(extractApiError(err));
+    } finally {
+      setAssigning(false);
     }
   };
 
@@ -459,8 +707,78 @@ export function AdminTeamsPage() {
                     </div>
                   )}
                 </div>
-                {t.project && <StatusLabel status={t.project.status} />}
+                <div className="flex flex-wrap items-center gap-2">
+                  <span
+                    className={`px-2.5 py-0.5 rounded-full text-[11px] font-semibold ${
+                      t.status === 'APPROVED' || t.status === 'ACTIVE'
+                        ? 'bg-emerald-50 dark:bg-emerald-950/60 text-emerald-700 dark:text-emerald-300'
+                        : t.status === 'PENDING_APPROVAL'
+                        ? 'bg-amber-50 dark:bg-amber-950/60 text-amber-700 dark:text-amber-300'
+                        : t.status === 'REJECTED'
+                        ? 'bg-rose-50 dark:bg-rose-950/60 text-rose-700 dark:text-rose-300'
+                        : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-300'
+                    }`}
+                  >
+                    Team: {(t.status || 'FORMING').replace(/_/g, ' ')}
+                  </span>
+                  {t.status === 'PENDING_APPROVAL' && (
+                    <>
+                      <button
+                        type="button"
+                        onClick={() => handleTeamApproval(t, 'APPROVED')}
+                        className="btn-primary text-xs py-1.5 px-3"
+                      >
+                        <Check className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>Approve Team</span>
+                      </button>
+                      <button
+                        type="button"
+                        onClick={() => handleTeamApproval(t, 'REJECTED')}
+                        className="btn-secondary text-xs py-1.5 px-3"
+                      >
+                        <X className="w-3.5 h-3.5" aria-hidden="true" />
+                        <span>Reject</span>
+                      </button>
+                    </>
+                  )}
+                  {t.project && <StatusLabel status={t.project.status} />}
+                  {t.project && (
+                    <button
+                      type="button"
+                      onClick={() => openAssignModal(t)}
+                      className={
+                        t.project.advisor
+                          ? 'btn-secondary text-xs py-1.5 px-3'
+                          : 'btn-primary text-xs py-1.5 px-3.5'
+                      }
+                    >
+                      <UserCheck className="w-3.5 h-3.5" aria-hidden="true" />
+                      <span>{t.project.advisor ? 'Change Advisor' : 'Assign Advisor'}</span>
+                    </button>
+                  )}
+                </div>
               </div>
+
+              {t.project && (
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  <span className="font-semibold text-[var(--text-secondary)]">Advisor:</span>
+                  {t.project.advisor ? (
+                    <span className="inline-flex items-center gap-2 px-2.5 py-1 rounded-full bg-emerald-50 dark:bg-emerald-950/50 text-emerald-800 dark:text-emerald-300 ring-1 ring-inset ring-emerald-600/20 font-medium">
+                      <UserAvatar
+                        name={t.project.advisor.fullName}
+                        src={t.project.advisor.avatarUrl}
+                        size="sm"
+                        tone="emerald"
+                      />
+                      <span>{t.project.advisor.fullName}</span>
+                    </span>
+                  ) : (
+                    <span className="inline-flex items-center px-2.5 py-1 rounded-full bg-amber-50 dark:bg-amber-950/60 text-amber-800 dark:text-amber-300 ring-1 ring-inset ring-amber-600/20 font-semibold">
+                      Awaiting Advisor Assignment (BR-03)
+                    </span>
+                  )}
+                </div>
+              )}
 
               <div className="flex flex-wrap gap-2 pt-3 border-t border-slate-100 dark:border-slate-800">
                 {t.members.map((m) => (
@@ -476,6 +794,11 @@ export function AdminTeamsPage() {
                       <span className="text-slate-500 dark:text-slate-400 ml-1.5 font-mono-tabular">
                         {m.studentNumber}
                       </span>
+                      {m.roleInTeam === 'Team Lead' && (
+                        <span className="ml-1.5 px-1.5 py-0.5 rounded-full bg-[#fef2f2] dark:bg-[#ea5853]/20 text-[#c93c37] dark:text-[#ff9c98] text-[10px] font-bold uppercase tracking-wider">
+                          Lead
+                        </span>
+                      )}
                     </div>
                   </div>
                 ))}
@@ -599,6 +922,107 @@ export function AdminTeamsPage() {
             <button type="submit" disabled={saving} className="btn-primary">
               {saving ? 'Creating Team...' : 'Create Team'}
             </button>
+          </div>
+        </form>
+      </Modal>
+
+      <Modal
+        open={Boolean(assignTeam)}
+        title={assignTeam ? `Assign Advisor — ${assignTeam.name}` : 'Assign Advisor'}
+        subtitle="Department Head advisor allocation with live BR-04 workload visibility."
+        onClose={() => setAssignTeam(null)}
+      >
+        <form onSubmit={handleAssignAdvisor} className="space-y-4">
+          {assignError && <AlertBanner kind="error" message={assignError} />}
+
+          {advisors.length === 0 ? (
+            <p className="text-xs text-amber-700 dark:text-amber-400">
+              No faculty advisors are registered yet. Add an advisor under Advisors first.
+            </p>
+          ) : (
+            <>
+              <div>
+                <label
+                  htmlFor="team-assign-adv"
+                  className="block text-sm font-medium text-slate-700 dark:text-slate-300"
+                >
+                  Faculty Advisor
+                </label>
+                <select
+                  id="team-assign-adv"
+                  value={assignAdvisorId}
+                  onChange={(e) => {
+                    setAssignAdvisorId(e.target.value);
+                    setOverrideWorkload(false);
+                  }}
+                  className="input-field mt-1"
+                >
+                  {advisors.map((a) => (
+                    <option key={a.id} value={a.id}>
+                      {a.fullName} ({a.departmentCode}) — {a.activeTeamCount}/{a.maxTeamCapacity} teams ({a.workload.totalCreditHours} cr)
+                    </option>
+                  ))}
+                </select>
+              </div>
+
+              {selectedAssignAdvisor && (
+                <div
+                  className={`rounded-xl border p-3.5 text-xs space-y-2 ${
+                    projectedOverCapacity
+                      ? 'border-amber-200 dark:border-amber-800/70 bg-amber-50/80 dark:bg-amber-950/40 text-amber-900 dark:text-amber-200'
+                      : 'border-slate-200/80 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-900/50 text-slate-700 dark:text-slate-300'
+                  }`}
+                >
+                  <div className="flex items-center justify-between font-semibold">
+                    <span>BR-04 Projected Workload</span>
+                    <span className="font-mono-tabular">
+                      {projectedTeams} / {selectedAssignAdvisor.maxTeamCapacity} teams · {projectedCredits} / {workloadCfg.maxCombinedCreditHours} cr
+                    </span>
+                  </div>
+                  {projectedOverCapacity && (
+                    <label className="flex items-start gap-2 pt-1 cursor-pointer">
+                      <input
+                        type="checkbox"
+                        checked={overrideWorkload}
+                        onChange={(e) => setOverrideWorkload(e.target.checked)}
+                        className="mt-0.5 rounded border-amber-400"
+                      />
+                      <span>
+                        Exceeds capacity. Confirm Department Head override (requires rationale below).
+                      </span>
+                    </label>
+                  )}
+                </div>
+              )}
+
+              <div>
+                <label
+                  htmlFor="team-assign-notes"
+                  className="block text-sm font-medium text-slate-700 dark:text-slate-300"
+                >
+                  Assignment Rationale {projectedOverCapacity ? '(Required)' : '(Optional)'}
+                </label>
+                <input
+                  id="team-assign-notes"
+                  type="text"
+                  value={assignNotes}
+                  onChange={(e) => setAssignNotes(e.target.value)}
+                  placeholder="e.g., Aligned with advisor specialization"
+                  className="input-field mt-1"
+                />
+              </div>
+            </>
+          )}
+
+          <div className="flex justify-end gap-2.5 pt-2">
+            <button type="button" onClick={() => setAssignTeam(null)} className="btn-secondary">
+              Later
+            </button>
+            {advisors.length > 0 && (
+              <button type="submit" disabled={assigning} className="btn-primary">
+                {assigning ? 'Assigning...' : 'Confirm Advisor Assignment'}
+              </button>
+            )}
           </div>
         </form>
       </Modal>

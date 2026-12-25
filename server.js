@@ -86,8 +86,31 @@ async function startServer() {
     })
   );
 
-  app.use(express.json({ limit: '2mb' }));
-  app.use(express.urlencoded({ extended: true, limit: '2mb' }));
+  app.use(express.json({ limit: '1mb' }));
+  app.use(express.urlencoded({ extended: true, limit: '1mb' }));
+
+  // NFR-05/19: Baseline security headers
+  app.use((_req, res, next) => {
+    res.setHeader('X-Content-Type-Options', 'nosniff');
+    res.setHeader('X-Frame-Options', 'DENY');
+    res.setHeader('Referrer-Policy', 'strict-origin-when-cross-origin');
+    res.setHeader('Permissions-Policy', 'camera=(), microphone=(), geolocation=()');
+    if (isProd) {
+      res.setHeader('Strict-Transport-Security', 'max-age=31536000; includeSubDomains');
+    }
+    next();
+  });
+
+  // NFR-21: Health readiness endpoint
+  app.get('/api/health', async (_req, res) => {
+    try {
+      const { createPool } = await import('./src/db/index.js');
+      await createPool().query('SELECT 1');
+      return res.json({ status: 'ok', database: 'connected', timestamp: new Date().toISOString() });
+    } catch {
+      return res.status(503).json({ status: 'degraded', database: 'unavailable' });
+    }
+  });
 
   // Mount REST API
   app.use('/api', apiRouter);

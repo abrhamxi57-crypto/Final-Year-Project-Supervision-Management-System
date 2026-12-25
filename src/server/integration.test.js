@@ -6,7 +6,7 @@ import fs from 'node:fs';
 import path from 'node:path';
 import bcrypt from 'bcryptjs';
 import express from 'express';
-import { asc, eq, inArray, like } from 'drizzle-orm';
+import { and, asc, eq, inArray, like } from 'drizzle-orm';
 import { createPool, db } from '../db/index.js';
 import {
   advisorAssignments,
@@ -21,12 +21,15 @@ import {
   examiners,
   notifications,
   passwordResetTokens,
+  plagiarismChecks,
   projectMilestones,
   projectRiskAssessments,
   projectTeams,
   projects,
+  proposals,
   students,
   supervisionMeetings,
+  teamInvitations,
   teamMembers,
   users,
 } from '../db/schema.js';
@@ -632,6 +635,232 @@ test('User Roles & Constraints: student team/meeting requests, advisor isolation
   assert.equal(manualPlagRes.status, 400);
 });
 
+test('Team Leadership Transfer: only Team Lead can transfer atomically to a teammate', async () => {
+  const leadToken = await loginAs(fixtures.stuUsers[0].email, fixtures.pass);
+  const memberToken = await loginAs(fixtures.stuUsers[1].email, fixtures.pass);
+  const teamBefore = await apiJson('/api/teams', leadToken);
+  const myTeam = teamBefore.data.teams[0];
+  assert.ok(myTeam);
+  const leadMember = myTeam.members.find((m) => m.roleInTeam === 'Team Lead');
+  const nextMember = myTeam.members.find((m) => m.roleInTeam !== 'Team Lead');
+  assert.ok(leadMember && nextMember);
+
+  // Non-lead member cannot transfer leadership
+  const nonLeadAttempt = await apiJson(`/api/teams/${myTeam.id}/transfer-leadership`, memberToken, {
+    method: 'POST',
+    body: { newLeaderStudentId: leadMember.studentId },
+  });
+  assert.equal(nonLeadAttempt.status, 403);
+
+  // Self-transfer rejected
+  const selfAttempt = await apiJson(`/api/teams/${myTeam.id}/transfer-leadership`, leadToken, {
+    method: 'POST',
+    body: { newLeaderStudentId: leadMember.studentId },
+  });
+  assert.equal(selfAttempt.status, 400);
+
+  // Outsider target rejected
+  const outsiderAttempt = await apiJson(`/api/teams/${myTeam.id}/transfer-leadership`, leadToken, {
+    method: 'POST',
+    body: { newLeaderStudentId: fixtures.stuRows[7].id },
+  });
+  assert.equal(outsiderAttempt.status, 404);
+
+  // Valid transfer swaps roles atomically
+  const okTransfer = await apiJson(`/api/teams/${myTeam.id}/transfer-leadership`, leadToken, {
+    method: 'POST',
+    body: {
+      newLeaderStudentId: nextMember.studentId,
+      reason: 'Rotating leadership duties.',
+    },
+  });
+  assert.equal(okTransfer.status, 200);
+  assert.equal(okTransfer.data.newLeaderStudentId, nextMember.studentId);
+
+  const afterTeams = await apiJson('/api/teams', memberToken);
+  const updatedTeam = afterTeams.data.teams[0];
+  assert.equal(
+    updatedTeam.members.find((m) => m.studentId === nextMember.studentId)?.roleInTeam,
+    'Team Lead'
+  );
+  assert.equal(
+    updatedTeam.members.find((m) => m.studentId === leadMember.studentId)?.roleInTeam,
+    'Member'
+  );
+
+  // Previous lead immediately loses transfer permission
+  const staleLeadAttempt = await apiJson(`/api/teams/${myTeam.id}/transfer-leadership`, leadToken, {
+    method: 'POST',
+    body: { newLeaderStudentId: leadMember.studentId },
+  });
+  assert.equal(staleLeadAttempt.status, 403);
+
+  // Restore original lead so shared test fixtures stay clean
+  const restoreRes = await apiJson(`/api/teams/${myTeam.id}/transfer-leadership`, memberToken, {
+    method: 'POST',
+    body: { newLeaderStudentId: leadMember.studentId },
+  });
+  assert.equal(restoreRes.status, 200);
+
+  await db
+    .delete(notifications)
+    .where(and(eq(notifications.relatedEntityType, 'team'), eq(notifications.relatedEntityId, myTeam.id)));
+});
+
+test('Team Invitations: send, duplicate check, RBAC, decline, cancel, and approve (BR-01)', async () => {
+  const stamp = Date.now();
+  const createdUserIds = [];
+  let createdTeamId = null;
+  let createdProjId = null;
+
+  try {
+    const passHash = await bcrypt.hash(fixtures.pass, 10);
+    const createdUsers = await db
+      .insert(users)
+      .values(
+        [1, 2, 3, 4, 5].map((n) => ({
+          uid: `it-inv-${stamp}-${n}`,
+          email: `it.inv.${stamp}.${n}@dbu.edu.et`,
+          passwordHash: passHash,
+          fullName: `Invite Test Student ${n}`,
+          role: 'STUDENT',
+          departmentId: fixtures.csDept.id,
+          emailVerified: true,
+        }))
+      )
+      .returning();
+    createdUserIds.push(...createdUsers.map((u) => u.id));
+
+    const stuRows = await db
+      .insert(students)
+      .values(
+        createdUsers.map((u, idx) => ({
+          userId: u.id,
+          studentNumber: `IT-INV-${stamp}-${idx + 1}`,
+          academicYear: '2026-2027',
+          program: 'B.Sc. Computer Science',
+          gpa: 3.4,
+        }))
+      )
+      .returning();
+
+    const leadToken = await loginAs(createdUsers[0].email, fixtures.pass);
+    const memToken = await loginAs(createdUsers[1].email, fixtures.pass);
+    const inviteeToken = await loginAs(createdUsers[3].email, fixtures.pass);
+    const otherToken = await loginAs(createdUsers[4].email, fixtures.pass);
+
+    // Lead creates a 3-member team (1 open seat under BR-01)
+    const createTeam = await apiJson('/api/teams', leadToken, {
+      method: 'POST',
+      body: {
+        name: `Invite Team ${stamp}`,
+        academicYear: '2026-2027',
+        departmentId: fixtures.csDept.id,
+        studentIds: [stuRows[1].id, stuRows[2].id],
+      },
+    });
+    assert.equal(createTeam.status, 201);
+    createdTeamId = createTeam.data.team.id;
+    createdProjId = createTeam.data.project.id;
+
+    // Non-lead cannot send invitations
+    const nonLeadSend = await apiJson(`/api/teams/${createdTeamId}/invitations`, memToken, {
+      method: 'POST',
+      body: { studentId: stuRows[3].id },
+    });
+    assert.equal(nonLeadSend.status, 403);
+
+    // Lead sends invitation
+    const send1 = await apiJson(`/api/teams/${createdTeamId}/invitations`, leadToken, {
+      method: 'POST',
+      body: { studentId: stuRows[3].id, message: 'Join our backend team!' },
+    });
+    assert.equal(send1.status, 201);
+    const inv1Id = send1.data.invitation.id;
+
+    // Duplicate pending invitation blocked
+    const dup = await apiJson(`/api/teams/${createdTeamId}/invitations`, leadToken, {
+      method: 'POST',
+      body: { studentId: stuRows[3].id },
+    });
+    assert.equal(dup.status, 409);
+
+    // Wrong student cannot respond
+    const wrongRespond = await apiJson(`/api/team-invitations/${inv1Id}/respond`, otherToken, {
+      method: 'POST',
+      body: { decision: 'APPROVE' },
+    });
+    assert.equal(wrongRespond.status, 403);
+
+    // Invitee sees incoming invitation and declines
+    const incomingRes = await apiJson('/api/team-invitations', inviteeToken);
+    assert.equal(incomingRes.status, 200);
+    assert.equal(incomingRes.data.incoming.some((i) => i.id === inv1Id && i.status === 'PENDING'), true);
+
+    const declineRes = await apiJson(`/api/team-invitations/${inv1Id}/respond`, inviteeToken, {
+      method: 'POST',
+      body: { decision: 'DECLINE' },
+    });
+    assert.equal(declineRes.status, 200);
+    assert.equal(declineRes.data.invitation.status, 'DECLINED');
+
+    // Re-invite then cancel by Team Lead
+    const send2 = await apiJson(`/api/teams/${createdTeamId}/invitations`, leadToken, {
+      method: 'POST',
+      body: { studentId: stuRows[3].id },
+    });
+    assert.equal(send2.status, 201);
+    const cancelRes = await apiJson(`/api/team-invitations/${send2.data.invitation.id}`, leadToken, {
+      method: 'DELETE',
+    });
+    assert.equal(cancelRes.status, 200);
+    assert.equal(cancelRes.data.invitation.status, 'CANCELLED');
+
+    // Re-invite and approve -> joins team (4/4)
+    const send3 = await apiJson(`/api/teams/${createdTeamId}/invitations`, leadToken, {
+      method: 'POST',
+      body: { studentId: stuRows[3].id },
+    });
+    assert.equal(send3.status, 201);
+    const approveRes = await apiJson(`/api/team-invitations/${send3.data.invitation.id}/respond`, inviteeToken, {
+      method: 'POST',
+      body: { decision: 'APPROVE' },
+    });
+    assert.equal(approveRes.status, 200);
+    assert.equal(approveRes.data.memberCount, 4);
+
+    // Inviting a 5th student violates BR-01 (409)
+    const fullInvite = await apiJson(`/api/teams/${createdTeamId}/invitations`, leadToken, {
+      method: 'POST',
+      body: { studentId: stuRows[4].id },
+    });
+    assert.equal(fullInvite.status, 409);
+  } finally {
+    if (createdTeamId) {
+      await db.delete(teamInvitations).where(eq(teamInvitations.teamId, createdTeamId));
+      await db
+        .delete(notifications)
+        .where(and(eq(notifications.relatedEntityType, 'team'), eq(notifications.relatedEntityId, createdTeamId)));
+      await db.delete(auditLogs).where(and(eq(auditLogs.entityType, 'team'), eq(auditLogs.entityId, createdTeamId)));
+    }
+    if (createdProjId) {
+      await db.delete(projectRiskAssessments).where(eq(projectRiskAssessments.projectId, createdProjId));
+      await db.delete(projectMilestones).where(eq(projectMilestones.projectId, createdProjId));
+      await db.delete(projects).where(eq(projects.id, createdProjId));
+    }
+    if (createdTeamId) {
+      await db.delete(teamMembers).where(eq(teamMembers.teamId, createdTeamId));
+      await db.delete(projectTeams).where(eq(projectTeams.id, createdTeamId));
+    }
+    if (createdUserIds.length > 0) {
+      await db.delete(auditLogs).where(inArray(auditLogs.actorUserId, createdUserIds));
+      await db.delete(notifications).where(inArray(notifications.userId, createdUserIds));
+      await db.delete(students).where(inArray(students.userId, createdUserIds));
+      await db.delete(users).where(inArray(users.id, createdUserIds));
+    }
+  }
+});
+
 test('Self-Registration, Institutional Validation, Email Verification, Password Reset & RBAC (All 4 Roles)', async () => {
   const stamp = Date.now();
   const createdUserIds = [];
@@ -980,4 +1209,194 @@ test('Profile Photos: upload, preview/serve, replace cleanup, remove, invalid/sp
   const stuRow = stuDir.data.students.find((s) => s.email === fixtures.stuUsers[0].email);
   assert.equal(stuRow?.avatarUrl, upStu.data.avatarUrl);
   await apiJson('/api/auth/avatar', stuToken, { method: 'DELETE' });
+});
+
+test('SRS Compliance Suite: FR-15, FR-84, FR-90, FR-93, FR-94/96/98, FR-99/102/103, FR-104, FR-108', async () => {
+  const headToken = await loginAs(fixtures.headUser.email, fixtures.pass);
+  const adv1Token = await loginAs(fixtures.adv1User.email, fixtures.pass);
+  const stu1Token = await loginAs(fixtures.stuUsers[0].email, fixtures.pass);
+  const freeSeStuToken = await loginAs(fixtures.stuUsers[7].email, fixtures.pass);
+
+  // FR-90: Unassigned CS student cannot join open SE team (team2 has 3/4 members)
+  const passHash = await bcrypt.hash(fixtures.pass, 10);
+  const [csCrossUser] = await db
+    .insert(users)
+    .values({
+      uid: `it-cross-${Date.now()}`,
+      email: `it.cross.${Date.now()}@dbu.edu.et`,
+      passwordHash: passHash,
+      fullName: 'Cross Dept CS Student',
+      role: 'STUDENT',
+      departmentId: fixtures.csDept.id,
+      emailVerified: true,
+    })
+    .returning();
+  await db.insert(students).values({
+    userId: csCrossUser.id,
+    studentNumber: `IT-CROSS-${Date.now()}`,
+    academicYear: '2026-2027',
+    program: 'B.Sc. Computer Science',
+    gpa: 3.4,
+  });
+  try {
+    const csCrossToken = await loginAs(csCrossUser.email, fixtures.pass);
+    const crossDeptJoin = await apiJson(`/api/teams/${fixtures.team2.id}/join`, csCrossToken, {
+      method: 'POST',
+    });
+    assert.equal(crossDeptJoin.status, 400);
+  } finally {
+    await db.delete(auditLogs).where(eq(auditLogs.actorUserId, csCrossUser.id));
+    await db.delete(students).where(eq(students.userId, csCrossUser.id));
+    await db.delete(users).where(eq(users.id, csCrossUser.id));
+  }
+
+  // FR-93: Team Lead submits team for approval; Head approves
+  const submitTeam = await apiJson(`/api/teams/${fixtures.team1.id}/submit-approval`, stu1Token, {
+    method: 'POST',
+  });
+  assert.equal(submitTeam.status, 200);
+  assert.equal(submitTeam.data.team.status, 'PENDING_APPROVAL');
+
+  const approveTeam = await apiJson(`/api/teams/${fixtures.team1.id}/approval`, headToken, {
+    method: 'POST',
+    body: { status: 'APPROVED', comments: 'Verified 4-member CS team.' },
+  });
+  assert.equal(approveTeam.status, 200);
+  assert.equal(approveTeam.data.team.status, 'APPROVED');
+
+  // FR-15 + FR-94 + FR-96 + FR-98: Proposal approval restricted to Department Head + 10 weighted milestones
+  const [tmpProp] = await db
+    .insert(proposals)
+    .values({
+      projectId: fixtures.proj1.id,
+      versionNumber: 1,
+      title: 'SRS Verified Microgrid Analytics',
+      problemStatement: 'Comprehensive problem statement for testing proposal approval.',
+      objectives: 'Verify FR-15 and FR-94 milestone creation.',
+      methodology: 'Agile iterative verification methodology.',
+      status: 'SUBMITTED',
+      submittedByUserId: fixtures.stuUsers[0].id,
+    })
+    .returning();
+
+  try {
+    const advApproveBlocked = await apiJson(`/api/proposals/${tmpProp.id}/status`, adv1Token, {
+      method: 'PUT',
+      body: { status: 'APPROVED', reviewComments: 'Advisor should be blocked.' },
+    });
+    assert.equal(advApproveBlocked.status, 403);
+
+    const advCommentOk = await apiJson(`/api/proposals/${tmpProp.id}/status`, adv1Token, {
+      method: 'PUT',
+      body: { status: 'UNDER_REVIEW', reviewComments: 'Looks strong; forwarding to head.' },
+    });
+    assert.equal(advCommentOk.status, 200);
+
+    const headApprove = await apiJson(`/api/proposals/${tmpProp.id}/status`, headToken, {
+      method: 'PUT',
+      body: { status: 'APPROVED', reviewComments: 'Officially approved.' },
+    });
+    assert.equal(headApprove.status, 200);
+
+    const msRes = await apiJson(`/api/milestones?projectId=${fixtures.proj1.id}`, stu1Token);
+    assert.equal(msRes.status, 200);
+    assert.equal(msRes.data.milestones.length, 10);
+    const reqMs = msRes.data.milestones.find((m) => m.milestoneType === 'REQUIREMENTS_ANALYSIS');
+    assert.ok(reqMs);
+
+    const stuSubmitMs = await apiJson(`/api/milestones/${reqMs.id}/submit`, stu1Token, {
+      method: 'PATCH',
+      body: { submissionNotes: 'Uploaded SRS specification.' },
+    });
+    assert.equal(stuSubmitMs.status, 200);
+    assert.equal(stuSubmitMs.data.milestone.status, 'SUBMITTED');
+
+    const advReviewMs = await apiJson(`/api/milestones/${reqMs.id}/review`, adv1Token, {
+      method: 'PATCH',
+      body: { status: 'COMPLETED', reviewComments: 'Requirements verified.' },
+    });
+    assert.equal(advReviewMs.status, 200);
+    assert.equal(advReviewMs.data.progressPercentage, 40);
+  } finally {
+    await db.delete(proposals).where(eq(proposals.id, tmpProp.id));
+  }
+
+  // FR-84: Inactive student denied login, then restored
+  const deactivate = await apiJson(`/api/students/${fixtures.stuRows[7].id}/status`, headToken, {
+    method: 'PATCH',
+    body: { accountStatus: 'INACTIVE' },
+  });
+  // stuRows[7] is SE while headUser is CS -> FR-87 scoping rejects cross-dept head (403)!
+  assert.equal(deactivate.status, 403);
+
+  const deactCs = await apiJson(`/api/students/${fixtures.stuRows[3].id}/status`, headToken, {
+    method: 'PATCH',
+    body: { accountStatus: 'INACTIVE' },
+  });
+  assert.equal(deactCs.status, 200);
+  const blockedLogin = await fetch(`${baseUrl}/api/auth/login`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ email: fixtures.stuUsers[3].email, password: fixtures.pass }),
+  });
+  assert.equal(blockedLogin.status, 403);
+  await apiJson(`/api/students/${fixtures.stuRows[3].id}/status`, headToken, {
+    method: 'PATCH',
+    body: { accountStatus: 'ACTIVE' },
+  });
+
+  // FR-99 / BR-15: Rubric must sum to 100%
+  const badRubric = await apiJson('/api/rubric', headToken, {
+    method: 'PUT',
+    body: { criteria: [{ name: 'Design', weightPercent: 50 }] },
+  });
+  assert.equal(badRubric.status, 400);
+
+  // FR-104: Department Head manual fallback plagiarism entry
+  const manualRes = await apiJson('/api/plagiarism-checks/manual', headToken, {
+    method: 'POST',
+    body: {
+      projectId: fixtures.proj1.id,
+      documentLabel: 'Fallback_Report.pdf',
+      checkDate: '2026-12-25',
+      similarityPercent: 9.5,
+      reportReference: 'MAN-TEST-001',
+    },
+  });
+  assert.equal(manualRes.status, 201);
+  assert.equal(manualRes.data.plagiarismCheck.entryMethod, 'MANUAL_FALLBACK');
+  await db.delete(plagiarismChecks).where(eq(plagiarismChecks.id, manualRes.data.plagiarismCheck.id));
+
+  // FR-102 / FR-103: Publish & lock results blocks subsequent edits
+  const publishRes = await apiJson(`/api/projects/${fixtures.proj1.id}/publish-results`, headToken, {
+    method: 'POST',
+  });
+  assert.equal(publishRes.status, 200);
+  const lockedEval = await apiJson('/api/evaluations', headToken, {
+    method: 'POST',
+    body: {
+      projectId: fixtures.proj1.id,
+      technicalScore: 95,
+      documentationScore: 95,
+      presentationScore: 95,
+      recommendation: 'PASS',
+      comments: 'Should be rejected because results are locked.',
+    },
+  });
+  assert.equal(lockedEval.status, 409);
+
+  // FR-108: Export CSV and PDF reports
+  const csvRes = await fetch(`${baseUrl}/api/reports/export?type=PROJECT_PROGRESS&format=csv`, {
+    headers: { Authorization: `Bearer ${headToken}` },
+  });
+  assert.equal(csvRes.status, 200);
+  assert.ok((csvRes.headers.get('content-type') || '').includes('text/csv'));
+
+  const pdfRes = await fetch(`${baseUrl}/api/reports/export?type=PROJECT_PROGRESS&format=pdf`, {
+    headers: { Authorization: `Bearer ${headToken}` },
+  });
+  assert.equal(pdfRes.status, 200);
+  assert.ok((pdfRes.headers.get('content-type') || '').includes('application/pdf'));
+  const pdfText = Buffer.from(await pdfRes.arrayBuffer()).toString('latin1');
+  assert.ok(pdfText.startsWith('%PDF-1.4'));
 });

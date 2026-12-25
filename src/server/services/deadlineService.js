@@ -21,6 +21,8 @@ import {
 import { getAccessibleProjectIds } from './projectAccess.js';
 import {
   computeMilestoneDeadlineState,
+  computeWeightedProgressFromMilestones,
+  DEFAULT_10_SRS_MILESTONES,
   MILESTONE_TYPES,
 } from '../../utils/domainRules.js';
 
@@ -35,6 +37,96 @@ function formatYmdFromOffset(referenceDate, offsetDays) {
   return utc.toISOString().slice(0, 10);
 }
 
+export async function syncProjectProgressFromMilestones(projectId) {
+  const rows = await db
+    .select({
+      weightPercent: projectMilestones.weightPercent,
+      isCompleted: projectMilestones.isCompleted,
+      status: projectMilestones.status,
+    })
+    .from(projectMilestones)
+    .where(eq(projectMilestones.projectId, projectId));
+  if (rows.length === 0) return null;
+  const progress = computeWeightedProgressFromMilestones(rows);
+  await db
+    .update(projects)
+    .set({ progressPercentage: progress, updatedAt: new Date() })
+    .where(eq(projects.id, projectId));
+  return progress;
+}
+
+export async function ensureProposalApprovedMilestones(
+  projectId,
+  referenceDate = new Date()
+) {
+  const existing = await db
+    .select({ id: projectMilestones.id, milestoneType: projectMilestones.milestoneType })
+    .from(projectMilestones)
+    .where(eq(projectMilestones.projectId, projectId));
+
+  // If project already has all 10 SRS milestones, simply mark the first 3 complete
+  const existingTypes = new Set(existing.map((e) => e.milestoneType));
+  const missing = DEFAULT_10_SRS_MILESTONES.filter((m) => !existingTypes.has(m.milestoneType));
+
+  if (existing.length === 0) {
+    await db.insert(projectMilestones).values(
+      DEFAULT_10_SRS_MILESTONES.map((m) => ({
+        projectId,
+        milestoneType: m.milestoneType,
+        title: m.title,
+        description: m.completedOnApproval
+          ? 'Auto-completed upon formal proposal approval (SRS FR-94).'
+          : `Default weighted milestone (${m.weightPercent}%).`,
+        dueDate: formatYmdFromOffset(referenceDate, m.offsetDays),
+        weightPercent: m.weightPercent,
+        isCustom: false,
+        status: m.completedOnApproval ? 'COMPLETED' : 'NOT_STARTED',
+        isCompleted: m.completedOnApproval,
+        completedAt: m.completedOnApproval ? new Date() : null,
+      }))
+    );
+  } else {
+    if (missing.length > 0) {
+      await db.insert(projectMilestones).values(
+        missing.map((m) => ({
+          projectId,
+          milestoneType: m.milestoneType,
+          title: m.title,
+          description: m.completedOnApproval
+            ? 'Auto-completed upon formal proposal approval (SRS FR-94).'
+            : `Default weighted milestone (${m.weightPercent}%).`,
+          dueDate: formatYmdFromOffset(referenceDate, m.offsetDays),
+          weightPercent: m.weightPercent,
+          isCustom: false,
+          status: m.completedOnApproval ? 'COMPLETED' : 'NOT_STARTED',
+          isCompleted: m.completedOnApproval,
+          completedAt: m.completedOnApproval ? new Date() : null,
+        }))
+      );
+    }
+    await db
+      .update(projectMilestones)
+      .set({
+        isCompleted: true,
+        status: 'COMPLETED',
+        completedAt: new Date(),
+        updatedAt: new Date(),
+      })
+      .where(
+        and(
+          eq(projectMilestones.projectId, projectId),
+          inArray(projectMilestones.milestoneType, [
+            'TOPIC_SELECTION',
+            'PROPOSAL_SUBMISSION',
+            'PROPOSAL_APPROVAL',
+          ])
+        )
+      );
+  }
+
+  return syncProjectProgressFromMilestones(projectId);
+}
+
 export async function ensureDefaultMilestonesForProject(
   projectId,
   referenceDate = new Date()
@@ -47,64 +139,19 @@ export async function ensureDefaultMilestonesForProject(
 
   if (existing.length > 0) return;
 
-  await db.insert(projectMilestones).values([
-    {
+  await db.insert(projectMilestones).values(
+    DEFAULT_10_SRS_MILESTONES.map((m) => ({
       projectId,
-      milestoneType: 'PROPOSAL_SUBMISSION',
-      title: 'Proposal Submission',
-      description: 'Formal problem statement, objectives, and initial methodology submission.',
-      dueDate: formatYmdFromOffset(referenceDate, 7),
+      milestoneType: m.milestoneType,
+      title: m.title,
+      description: `Default weighted milestone (${m.weightPercent}%).`,
+      dueDate: formatYmdFromOffset(referenceDate, m.offsetDays || 7),
+      weightPercent: m.weightPercent,
+      isCustom: false,
+      status: 'NOT_STARTED',
       isCompleted: false,
-    },
-    {
-      projectId,
-      milestoneType: 'LITERATURE_REVIEW',
-      title: 'Literature Review',
-      description: 'Survey of peer-reviewed work and architectural baseline comparison.',
-      dueDate: formatYmdFromOffset(referenceDate, 21),
-      isCompleted: false,
-    },
-    {
-      projectId,
-      milestoneType: 'METHODOLOGY',
-      title: 'Methodology & Architecture',
-      description: 'System requirements specification, schema, and evaluation plan.',
-      dueDate: formatYmdFromOffset(referenceDate, 35),
-      isCompleted: false,
-    },
-    {
-      projectId,
-      milestoneType: 'IMPLEMENTATION',
-      title: 'Core System Implementation',
-      description: 'Working prototype implementation and milestone code review.',
-      dueDate: formatYmdFromOffset(referenceDate, 56),
-      isCompleted: false,
-    },
-    {
-      projectId,
-      milestoneType: 'TESTING',
-      title: 'Verification & Testing',
-      description: 'End-to-end test results, benchmarks, and usability evaluation.',
-      dueDate: formatYmdFromOffset(referenceDate, 70),
-      isCompleted: false,
-    },
-    {
-      projectId,
-      milestoneType: 'FINAL_REPORT',
-      title: 'Final Report & Plagiarism Clearance',
-      description: 'Complete thesis dissertation draft uploaded and plagiarism checked.',
-      dueDate: formatYmdFromOffset(referenceDate, 84),
-      isCompleted: false,
-    },
-    {
-      projectId,
-      milestoneType: 'DEFENSE',
-      title: 'Final Oral Defense',
-      description: 'Departmental presentation and examination panel evaluation.',
-      dueDate: formatYmdFromOffset(referenceDate, 98),
-      isCompleted: false,
-    },
-  ]);
+    }))
+  );
 }
 
 export async function getScopedMilestonesWithDeadlines(
@@ -138,6 +185,12 @@ export async function getScopedMilestonesWithDeadlines(
       title: projectMilestones.title,
       description: projectMilestones.description,
       dueDate: projectMilestones.dueDate,
+      weightPercent: projectMilestones.weightPercent,
+      isCustom: projectMilestones.isCustom,
+      status: projectMilestones.status,
+      submissionNotes: projectMilestones.submissionNotes,
+      reviewComments: projectMilestones.reviewComments,
+      submittedAt: projectMilestones.submittedAt,
       isCompleted: projectMilestones.isCompleted,
       completedAt: projectMilestones.completedAt,
       createdAt: projectMilestones.createdAt,
@@ -214,6 +267,12 @@ export async function runDeadlineAlertSweep(
       milestoneType: projectMilestones.milestoneType,
       title: projectMilestones.title,
       dueDate: projectMilestones.dueDate,
+      weightPercent: projectMilestones.weightPercent,
+      isCustom: projectMilestones.isCustom,
+      status: projectMilestones.status,
+      submissionNotes: projectMilestones.submissionNotes,
+      reviewComments: projectMilestones.reviewComments,
+      submittedAt: projectMilestones.submittedAt,
       isCompleted: projectMilestones.isCompleted,
       projectCode: projects.projectCode,
       projectTitle: projects.title,
@@ -344,12 +403,15 @@ export async function completeMilestone(params) {
     .update(projectMilestones)
     .set({
       isCompleted: params.isCompleted,
+      status: params.isCompleted ? 'COMPLETED' : 'IN_PROGRESS',
       completedAt: params.isCompleted ? new Date() : null,
       completedByUserId: params.isCompleted ? params.actor.id : null,
       updatedAt: new Date(),
     })
     .where(eq(projectMilestones.id, params.milestoneId))
     .returning();
+
+  await syncProjectProgressFromMilestones(milestone.projectId);
 
   const [projRows, advRows, studentUserIds] = await Promise.all([
     db.select().from(projects).where(eq(projects.id, milestone.projectId)).limit(1),
@@ -403,9 +465,16 @@ export async function createMilestoneRecord(params) {
       title: params.title.trim(),
       description: params.description?.trim() || null,
       dueDate: params.dueDate,
+      weightPercent: Number.isFinite(Number(params.weightPercent))
+        ? Math.max(0, Math.min(100, Number(params.weightPercent)))
+        : 10,
+      isCustom: Boolean(params.isCustom),
+      status: 'NOT_STARTED',
       isCompleted: false,
     })
     .returning();
+
+  await syncProjectProgressFromMilestones(params.projectId);
 
   const studentIds = await getProjectTeamStudentUserIds(params.projectId);
   await notifyUsers({
@@ -428,6 +497,116 @@ export async function createMilestoneRecord(params) {
   return created;
 }
 
+export async function submitMilestoneByStudent(params) {
+  const existing = await db
+    .select()
+    .from(projectMilestones)
+    .where(eq(projectMilestones.id, params.milestoneId))
+    .limit(1);
+  if (existing.length === 0) return null;
+  const milestone = existing[0];
+
+  const [updated] = await db
+    .update(projectMilestones)
+    .set({
+      status: 'SUBMITTED',
+      submissionNotes: params.submissionNotes?.trim() || null,
+      submittedAt: new Date(),
+      isCompleted: false,
+      updatedAt: new Date(),
+    })
+    .where(eq(projectMilestones.id, params.milestoneId))
+    .returning();
+
+  const advRows = await db
+    .select({ userId: advisors.userId })
+    .from(advisorAssignments)
+    .innerJoin(advisors, eq(advisorAssignments.advisorId, advisors.id))
+    .where(
+      and(
+        eq(advisorAssignments.projectId, milestone.projectId),
+        eq(advisorAssignments.isActive, true)
+      )
+    );
+
+  await notifyUsers({
+    userIds: advRows.map((a) => a.userId),
+    title: `Milestone Submitted: ${milestone.title}`,
+    message: `${params.actor.fullName} submitted "${milestone.title}" for advisor review.`,
+    category: 'SUBMISSION_RECEIVED',
+    relatedEntityType: 'milestone',
+    relatedEntityId: milestone.id,
+  });
+
+  await recordAuditLog({
+    actor: params.actor,
+    action: 'MILESTONE_SUBMITTED',
+    entityType: 'milestone',
+    entityId: milestone.id,
+    previousValue: milestone.status,
+    newValue: 'SUBMITTED',
+  });
+
+  return updated;
+}
+
+export async function reviewMilestoneByAdvisor(params) {
+  const existing = await db
+    .select()
+    .from(projectMilestones)
+    .where(eq(projectMilestones.id, params.milestoneId))
+    .limit(1);
+  if (existing.length === 0) return null;
+  const milestone = existing[0];
+  const isCompleted = params.status === 'COMPLETED';
+
+  const [updated] = await db
+    .update(projectMilestones)
+    .set({
+      status: params.status,
+      reviewComments: params.reviewComments?.trim() || null,
+      isCompleted,
+      completedAt: isCompleted ? new Date() : null,
+      completedByUserId: isCompleted ? params.actor.id : null,
+      updatedAt: new Date(),
+    })
+    .where(eq(projectMilestones.id, params.milestoneId))
+    .returning();
+
+  const newProgress = await syncProjectProgressFromMilestones(milestone.projectId);
+  const studentIds = await getProjectTeamStudentUserIds(milestone.projectId);
+
+  await notifyUsers({
+    userIds: studentIds,
+    title:
+      params.status === 'COMPLETED'
+        ? `Milestone Approved: ${milestone.title}`
+        : params.status === 'REVISION_REQUIRED'
+        ? `Milestone Revision Required: ${milestone.title}`
+        : `Milestone Updated: ${milestone.title}`,
+    message: `${params.actor.fullName} updated "${milestone.title}" to ${params.status.replace('_', ' ')}.${params.reviewComments ? ` Note: ${params.reviewComments}` : ''}`,
+    category:
+      params.status === 'COMPLETED'
+        ? 'MILESTONE_COMPLETED'
+        : params.status === 'REVISION_REQUIRED'
+        ? 'REVISION_REQUESTED'
+        : 'SUBMISSION_REVIEWED',
+    relatedEntityType: 'milestone',
+    relatedEntityId: milestone.id,
+  });
+
+  await recordAuditLog({
+    actor: params.actor,
+    action: 'MILESTONE_REVIEWED',
+    entityType: 'milestone',
+    entityId: milestone.id,
+    previousValue: milestone.status,
+    newValue: `${params.status} (project progress: ${newProgress ?? '—'}%)`,
+  });
+
+  return { milestone: updated, progressPercentage: newProgress };
+}
+
 export async function markMilestoneTypeCompletedForProjects(
   projectIds,
   milestoneType
@@ -437,6 +616,7 @@ export async function markMilestoneTypeCompletedForProjects(
     .update(projectMilestones)
     .set({
       isCompleted: true,
+      status: 'COMPLETED',
       completedAt: new Date(),
       updatedAt: new Date(),
     })
@@ -447,4 +627,7 @@ export async function markMilestoneTypeCompletedForProjects(
         eq(projectMilestones.isCompleted, false)
       )
     );
+  for (const pid of projectIds) {
+    await syncProjectProgressFromMilestones(pid);
+  }
 }

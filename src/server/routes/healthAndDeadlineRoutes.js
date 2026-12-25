@@ -12,6 +12,8 @@ import {
   completeMilestone,
   createMilestoneRecord,
   getScopedMilestonesWithDeadlines,
+  reviewMilestoneByAdvisor,
+  submitMilestoneByStudent,
 } from '../services/deadlineService.js';
 import {
   getScopedProjectHealth,
@@ -169,6 +171,8 @@ const createMilestoneSchema = z.object({
   title: z.string().min(3).max(160),
   description: z.string().max(600).optional().nullable(),
   dueDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/, 'Due date must be YYYY-MM-DD.'),
+  weightPercent: z.number().min(0).max(100).optional(),
+  isCustom: z.boolean().optional(),
 });
 
 healthAndDeadlineRoutes.post(
@@ -191,6 +195,8 @@ healthAndDeadlineRoutes.post(
         title: parsed.data.title,
         description: parsed.data.description,
         dueDate: parsed.data.dueDate,
+        weightPercent: parsed.data.weightPercent,
+        isCustom: parsed.data.isCustom ?? parsed.data.milestoneType === 'CUSTOM',
         actor: req.authUser,
       });
       await recalculateProjectHealth({
@@ -318,6 +324,104 @@ healthAndDeadlineRoutes.patch(
     } catch (error) {
       console.error('Milestone completion failed:', error);
       return res.status(500).json({ error: 'Unable to update milestone completion.' });
+    }
+  }
+);
+
+const submitMilestoneSchema = z.object({
+  submissionNotes: z.string().max(1500).optional().nullable(),
+});
+
+// SRS FR-96: Student submits a milestone deliverable for advisor approval
+healthAndDeadlineRoutes.patch(
+  '/milestones/:id/submit',
+  requireAuth,
+  requireRole('STUDENT'),
+  async (req, res) => {
+    const milestoneId = Number(req.params.id);
+    if (!Number.isInteger(milestoneId) || milestoneId <= 0) {
+      return res.status(400).json({ error: 'Invalid milestone ID.' });
+    }
+    const parsed = submitMilestoneSchema.safeParse(req.body ?? {});
+    if (!parsed.success) {
+      return res.status(400).json({ error: 'Invalid submission notes.' });
+    }
+    try {
+      const existing = await db
+        .select()
+        .from(projectMilestones)
+        .where(eq(projectMilestones.id, milestoneId))
+        .limit(1);
+      if (existing.length === 0) {
+        return res.status(404).json({ error: 'Milestone not found.' });
+      }
+      const allowed = await canAccessProject(req.authUser, existing[0].projectId);
+      if (!allowed) {
+        return res.status(403).json({ error: 'Not authorized to submit this milestone.' });
+      }
+      const updated = await submitMilestoneByStudent({
+        milestoneId,
+        submissionNotes: parsed.data.submissionNotes,
+        actor: req.authUser,
+      });
+      await recalculateProjectHealth({
+        projectIds: [existing[0].projectId],
+        emitNotifications: false,
+      });
+      return res.json({ milestone: updated });
+    } catch (error) {
+      console.error('Milestone submission failed:', error);
+      return res.status(500).json({ error: 'Unable to submit milestone.' });
+    }
+  }
+);
+
+const reviewMilestoneSchema = z.object({
+  status: z.enum(['IN_PROGRESS', 'REVISION_REQUIRED', 'COMPLETED']),
+  reviewComments: z.string().max(1500).optional().nullable(),
+});
+
+// SRS FR-96 & FR-98: Advisor reviews submitted milestone and auto-recalculates weighted progress
+healthAndDeadlineRoutes.patch(
+  '/milestones/:id/review',
+  requireAuth,
+  requireRole('ADVISOR', 'DEPARTMENT_HEAD'),
+  async (req, res) => {
+    const milestoneId = Number(req.params.id);
+    if (!Number.isInteger(milestoneId) || milestoneId <= 0) {
+      return res.status(400).json({ error: 'Invalid milestone ID.' });
+    }
+    const parsed = reviewMilestoneSchema.safeParse(req.body);
+    if (!parsed.success) {
+      return res.status(400).json({ error: 'Invalid milestone review status.' });
+    }
+    try {
+      const existing = await db
+        .select()
+        .from(projectMilestones)
+        .where(eq(projectMilestones.id, milestoneId))
+        .limit(1);
+      if (existing.length === 0) {
+        return res.status(404).json({ error: 'Milestone not found.' });
+      }
+      const allowed = await canAccessProject(req.authUser, existing[0].projectId);
+      if (!allowed) {
+        return res.status(403).json({ error: 'Not authorized to review this milestone.' });
+      }
+      const result = await reviewMilestoneByAdvisor({
+        milestoneId,
+        status: parsed.data.status,
+        reviewComments: parsed.data.reviewComments,
+        actor: req.authUser,
+      });
+      await recalculateProjectHealth({
+        projectIds: [existing[0].projectId],
+        emitNotifications: false,
+      });
+      return res.json(result);
+    } catch (error) {
+      console.error('Milestone review failed:', error);
+      return res.status(500).json({ error: 'Unable to review milestone.' });
     }
   }
 );

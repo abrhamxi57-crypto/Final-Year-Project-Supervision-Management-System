@@ -66,8 +66,8 @@ export function LoginPage() {
   return (
     <AuthSplitShell headerAction={{ to: '/register', label: 'Register' }}>
       <div className="bg-[var(--surface-elevated)] rounded-[24px] p-7 sm:p-9 border border-[var(--border-hairline)] shadow-[var(--shadow-card)]">
-        <div className="inline-flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.14em] text-[#c6911e] dark:text-[#dfb044] mb-2">
-          <span className="w-1.5 h-1.5 rounded-full bg-[#d49e2a]" aria-hidden="true" />
+        <div className="inline-flex items-center gap-2 text-[10px] font-bold uppercase tracking-[0.14em] text-[#0b639c] dark:text-[#38bdf8] mb-2">
+          <span className="w-1.5 h-1.5 rounded-full bg-[#ea5853]" aria-hidden="true" />
           <span>Portal Access</span>
         </div>
 
@@ -89,7 +89,7 @@ export function LoginPage() {
               }}
             />
             {unverifiedEmail && (
-              <div className="rounded-2xl border border-[#d49e2a]/40 bg-[#faf4e4] dark:bg-[#2a2719] p-3.5 space-y-2.5 text-xs">
+              <div className="rounded-2xl border border-[#ea5853]/35 bg-[#fef2f2] dark:bg-[#2a1728] p-3.5 space-y-2.5 text-xs">
                 <p className="text-[var(--text-ink)] leading-relaxed">
                   Your account (<span className="font-mono-tabular font-semibold">{unverifiedEmail}</span>) is registered,
                   but email verification hasn&apos;t been completed yet.
@@ -116,7 +116,7 @@ export function LoginPage() {
             </label>
             <div className="relative flex items-center">
               <Mail
-                className="w-4 h-4 text-[#3f5a5a] dark:text-[#dfb044] absolute left-4 pointer-events-none"
+                className="w-4 h-4 text-[#11173b] dark:text-[#38bdf8] absolute left-4 pointer-events-none"
                 aria-hidden="true"
               />
               <input
@@ -128,7 +128,7 @@ export function LoginPage() {
                 onBlur={() => setTouchedEmail(true)}
                 onChange={(e) => setEmail(e.target.value)}
                 placeholder="name@dbu.edu.et"
-                className={`block w-full rounded-full bg-[var(--surface-muted)] pl-11 pr-4 py-3 text-sm text-[var(--text-ink)] placeholder:text-[var(--text-secondary)] border focus:border-[#d49e2a] focus:outline-hidden transition-colors ${
+                className={`block w-full rounded-full bg-[var(--surface-muted)] pl-11 pr-4 py-3 text-sm text-[var(--text-ink)] placeholder:text-[var(--text-secondary)] border focus:border-[#38bdf8] focus:outline-hidden transition-colors ${
                   emailInvalid ? 'border-rose-500' : 'border-transparent'
                 }`}
               />
@@ -150,14 +150,14 @@ export function LoginPage() {
               </label>
               <Link
                 to="/forgot-password"
-                className="text-xs font-semibold text-[#3f5a5a] dark:text-[#dfb044] hover:underline"
+                className="text-xs font-semibold text-[#0b639c] dark:text-[#38bdf8] hover:underline"
               >
                 Forgot password?
               </Link>
             </div>
             <div className="relative flex items-center">
               <Lock
-                className="w-4 h-4 text-[#3f5a5a] dark:text-[#dfb044] absolute left-4 pointer-events-none"
+                className="w-4 h-4 text-[#11173b] dark:text-[#38bdf8] absolute left-4 pointer-events-none"
                 aria-hidden="true"
               />
               <input
@@ -168,7 +168,7 @@ export function LoginPage() {
                 value={password}
                 onChange={(e) => setPassword(e.target.value)}
                 placeholder="Enter your password"
-                className="block w-full rounded-full bg-[var(--surface-muted)] pl-11 pr-11 py-3 text-sm text-[var(--text-ink)] placeholder:text-[var(--text-secondary)] border border-transparent focus:border-[#d49e2a] focus:outline-hidden transition-colors"
+                className="block w-full rounded-full bg-[var(--surface-muted)] pl-11 pr-11 py-3 text-sm text-[var(--text-ink)] placeholder:text-[var(--text-secondary)] border border-transparent focus:border-[#38bdf8] focus:outline-hidden transition-colors"
               />
               <button
                 type="button"
@@ -186,7 +186,7 @@ export function LoginPage() {
               type="checkbox"
               checked={rememberDevice}
               onChange={(e) => setRememberDevice(e.target.checked)}
-              className="rounded border-[var(--border-strong)] accent-[#3f5a5a]"
+              className="rounded border-[var(--border-strong)] accent-[#11173b]"
             />
             <span>Keep me routed to my assigned portal</span>
           </label>
@@ -217,7 +217,7 @@ export function LoginPage() {
           type="button"
           disabled={googleSubmitting}
           onClick={handleGoogleSignIn}
-          className="w-full inline-flex items-center justify-center gap-2.5 rounded-full border border-[var(--border-strong)] bg-[var(--surface-elevated)] hover:bg-[var(--surface-muted)] hover:border-[#d49e2a] py-2.5 text-xs font-bold uppercase tracking-wider text-[var(--text-ink)] transition-colors disabled:opacity-55"
+          className="w-full inline-flex items-center justify-center gap-2.5 rounded-full border border-[var(--border-strong)] bg-[var(--surface-elevated)] hover:bg-[var(--surface-muted)] hover:border-[#38bdf8] py-2.5 text-xs font-bold uppercase tracking-wider text-[var(--text-ink)] transition-colors disabled:opacity-55"
         >
           <svg className="w-4 h-4 shrink-0" viewBox="0 0 24 24" aria-hidden="true">
             <path
@@ -245,14 +245,14 @@ export function LoginPage() {
         </p>
 
         {localhostUrl && (
-          <div className="mt-3 flex items-center justify-between gap-3 rounded-2xl border border-[#d49e2a]/40 bg-[#faf4e4] dark:bg-[#2a2719] px-3.5 py-2.5 text-xs text-[var(--text-ink)]">
+          <div className="mt-3 flex items-center justify-between gap-3 rounded-2xl border border-[#ea5853]/35 bg-[#fef2f2] dark:bg-[#2a1728] px-3.5 py-2.5 text-xs text-[var(--text-ink)]">
             <span>
               Google SSO requires <code className="font-semibold">localhost</code> instead of{' '}
               <code className="font-semibold">0.0.0.0</code>.
             </span>
             <a
               href={localhostUrl}
-              className="shrink-0 font-bold text-[#c6911e] dark:text-[#dfb044] hover:underline"
+              className="shrink-0 font-bold text-[#ea5853] hover:underline"
             >
               Switch to localhost
             </a>
@@ -263,7 +263,7 @@ export function LoginPage() {
           <span>New DBU user?</span>
           <Link
             to="/register"
-            className="font-bold text-[#3f5a5a] dark:text-[#dfb044] hover:underline"
+            className="font-bold text-[#0b639c] dark:text-[#38bdf8] hover:underline"
           >
             Create @dbu.edu.et account →
           </Link>

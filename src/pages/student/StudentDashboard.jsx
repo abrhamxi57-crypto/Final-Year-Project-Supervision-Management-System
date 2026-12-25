@@ -243,13 +243,13 @@ export function StudentDashboard() {
           <>
             <Link
               to="/student/meetings"
-              className="rounded-full bg-[var(--surface-elevated)] border border-[var(--border-hairline)] px-4 py-1.5 text-[10px] font-bold uppercase tracking-wider text-[var(--text-ink)] hover:border-[#d49e2a] transition-colors shadow-xs"
+              className="rounded-full bg-[var(--surface-elevated)] border border-[var(--border-hairline)] px-4 py-1.5 text-[10px] font-bold uppercase tracking-wider text-[var(--text-ink)] hover:border-[#38bdf8] transition-colors shadow-xs"
             >
               Meetings ({meetings.length})
             </Link>
             <Link
               to="/student/feedback"
-              className="rounded-full bg-[var(--surface-elevated)] border border-[var(--border-hairline)] px-4 py-1.5 text-[10px] font-bold uppercase tracking-wider text-[var(--text-ink)] hover:border-[#d49e2a] transition-colors shadow-xs"
+              className="rounded-full bg-[var(--surface-elevated)] border border-[var(--border-hairline)] px-4 py-1.5 text-[10px] font-bold uppercase tracking-wider text-[var(--text-ink)] hover:border-[#38bdf8] transition-colors shadow-xs"
             >
               Feedback ({feedback.length})
             </Link>
@@ -303,14 +303,14 @@ export function StudentDashboard() {
           <div className="lg:col-span-5 bg-[var(--surface-elevated)] rounded-[20px] p-5 border border-[var(--border-hairline)] shadow-[var(--shadow-card)] space-y-3.5">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <CalendarClock className="w-4 h-4 text-[#d49e2a]" aria-hidden="true" />
+                <CalendarClock className="w-4 h-4 text-[#ea5853]" aria-hidden="true" />
                 <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--text-ink)]">
                   Upcoming Deadlines
                 </h3>
               </div>
               <Link
                 to="/student/milestones"
-                className="text-[11px] font-bold text-[#c6911e] dark:text-[#dfb044] hover:underline"
+                className="text-[11px] font-bold text-[#0b639c] dark:text-[#38bdf8] hover:underline"
               >
                 All Milestones →
               </Link>
@@ -341,14 +341,14 @@ export function StudentDashboard() {
           <div className="lg:col-span-3 bg-[var(--surface-elevated)] rounded-[20px] p-5 border border-[var(--border-hairline)] shadow-[var(--shadow-card)] space-y-3">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <FileText className="w-4 h-4 text-[#d49e2a]" aria-hidden="true" />
+                <FileText className="w-4 h-4 text-[#ea5853]" aria-hidden="true" />
                 <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--text-ink)]">
                   Latest Proposal
                 </h3>
               </div>
               <Link
                 to="/student/proposal"
-                className="text-[11px] font-bold text-[#c6911e] dark:text-[#dfb044] hover:underline"
+                className="text-[11px] font-bold text-[#0b639c] dark:text-[#38bdf8] hover:underline"
               >
                 ({proposals.length}) →
               </Link>
@@ -378,14 +378,14 @@ export function StudentDashboard() {
           <div className="lg:col-span-4 bg-[var(--surface-elevated)] rounded-[20px] p-5 border border-[var(--border-hairline)] shadow-[var(--shadow-card)] space-y-3">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
-                <MessageSquare className="w-4 h-4 text-[#d49e2a]" aria-hidden="true" />
+                <MessageSquare className="w-4 h-4 text-[#ea5853]" aria-hidden="true" />
                 <h3 className="text-xs font-bold uppercase tracking-wider text-[var(--text-ink)]">
                   Recent Feedback
                 </h3>
               </div>
               <Link
                 to="/student/feedback"
-                className="text-[11px] font-bold text-[#c6911e] dark:text-[#dfb044] hover:underline"
+                className="text-[11px] font-bold text-[#0b639c] dark:text-[#38bdf8] hover:underline"
               >
                 View all →
               </Link>

@@ -99,13 +99,13 @@ export function ExaminerDashboard() {
           <>
             <Link
               to="/examiner/documents"
-              className="rounded-full bg-[var(--surface-elevated)] border border-[var(--border-hairline)] px-4 py-1.5 text-[10px] font-bold uppercase tracking-wider text-[var(--text-ink)] hover:border-[#d49e2a] transition-colors shadow-xs"
+              className="rounded-full bg-[var(--surface-elevated)] border border-[var(--border-hairline)] px-4 py-1.5 text-[10px] font-bold uppercase tracking-wider text-[var(--text-ink)] hover:border-[#38bdf8] transition-colors shadow-xs"
             >
               Documents
             </Link>
             <Link
               to="/examiner/history"
-              className="rounded-full bg-[var(--surface-elevated)] border border-[var(--border-hairline)] px-4 py-1.5 text-[10px] font-bold uppercase tracking-wider text-[var(--text-ink)] hover:border-[#d49e2a] transition-colors shadow-xs"
+              className="rounded-full bg-[var(--surface-elevated)] border border-[var(--border-hairline)] px-4 py-1.5 text-[10px] font-bold uppercase tracking-wider text-[var(--text-ink)] hover:border-[#38bdf8] transition-colors shadow-xs"
             >
               History ({evaluations.length})
             </Link>
@@ -174,7 +174,7 @@ export function ExaminerDashboard() {
 
       {/* BR-06 Confidentiality Bar */}
       <div className="bg-[var(--surface-elevated)] rounded-[20px] border border-[var(--border-hairline)] shadow-[var(--shadow-card)] px-5 py-4 flex items-center gap-3.5 text-xs text-[var(--text-secondary)]">
-        <span className="w-9 h-9 rounded-full bg-[var(--surface-muted)] text-[#d49e2a] flex items-center justify-center shrink-0">
+        <span className="w-9 h-9 rounded-full bg-[var(--surface-muted)] text-[#ea5853] flex items-center justify-center shrink-0">
           <Lock className="w-4 h-4" aria-hidden="true" />
         </span>
         <div>

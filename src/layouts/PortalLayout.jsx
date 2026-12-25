@@ -186,8 +186,6 @@ const QUICK_ACTION_TARGET = {
   EXAMINER: { to: '/examiner/evaluate', title: 'Submit evaluation' },
 };
 
-const ACTIVE_STACK_BADGES = ['SE', 'CS', 'IS', 'IT'];
-
 export function PortalLayout() {
   const { user, logout } = useAuth();
   const location = useLocation();
@@ -196,7 +194,6 @@ export function PortalLayout() {
   const [overlayMenuOpen, setOverlayMenuOpen] = useState(false);
   const [sidebarCollapsed, setSidebarCollapsed] = useState(false);
   const [unreadCount, setUnreadCount] = useState(0);
-  const [activeTeamCount, setActiveTeamCount] = useState(null);
 
   useEffect(() => {
     setMobileMenuOpen(false);
@@ -211,7 +208,6 @@ export function PortalLayout() {
         .then((res) => {
           if (!active) return;
           setUnreadCount(res.data.unreadNotificationCount ?? 0);
-          setActiveTeamCount(res.data.stats?.totalTeams ?? res.data.stats?.activeProjects ?? null);
         })
         .catch(() => {});
     };
@@ -242,7 +238,7 @@ export function PortalLayout() {
   const renderSidebarContent = (isMobile = false) => {
     const collapsed = !isMobile && sidebarCollapsed;
     return (
-      <div className="relative flex flex-col h-full bg-[var(--sidebar-bg)] text-white rounded-l-[24px] lg:rounded-[26px_0_0_26px] overflow-hidden select-none">
+      <div className="relative flex flex-col h-full bg-[var(--sidebar-bg)] text-white rounded-r-none overflow-hidden select-none">
         {isMobile && (
           <div className="px-4 pt-3 pb-2 flex items-center justify-between border-b border-white/10">
             <span className="font-display text-sm font-bold tracking-wide text-white">
@@ -259,42 +255,19 @@ export function PortalLayout() {
           </div>
         )}
 
-        {/* Centered Profile Avatar with Signature Golden Partial Ring */}
+        {/* Centered Profile Avatar (clean, no offset outer circle) */}
         <div
-          className={`bg-[var(--sidebar-deep)]/65 pt-6 pb-5 shrink-0 flex flex-col items-center text-center ${
+          className={`bg-[var(--sidebar-deep)]/65 pt-6 pb-4 shrink-0 flex flex-col items-center text-center ${
             collapsed ? 'px-2' : 'px-4'
           }`}
         >
-          <Link to={profilePath} className="group relative inline-flex items-center justify-center">
-            <svg
-              className={`absolute -inset-2 pointer-events-none ${collapsed ? 'w-14 h-14' : 'w-20 h-20'}`}
-              viewBox="0 0 88 88"
-              aria-hidden="true"
-            >
-              <circle
-                cx="44"
-                cy="44"
-                r="40"
-                fill="none"
-                stroke="rgba(255,255,255,0.12)"
-                strokeWidth="2.5"
-              />
-              <path
-                d="M 44 4 A 40 40 0 1 1 8 60"
-                fill="none"
-                stroke="#d49e2a"
-                strokeWidth="2.8"
-                strokeLinecap="round"
-              />
-            </svg>
-            <div className={collapsed ? '' : 'scale-[0.82]'}>
-              <UserAvatar
-                name={user.fullName}
-                src={user.avatarUrl}
-                size={collapsed ? 'md' : 'xl'}
-                tone="amber"
-              />
-            </div>
+          <Link to={profilePath} className="inline-flex items-center justify-center hover:opacity-90 transition-opacity">
+            <UserAvatar
+              name={user.fullName}
+              src={user.avatarUrl}
+              size={collapsed ? 'md' : 'xl'}
+              tone="amber"
+            />
           </Link>
 
           {!collapsed && (
@@ -331,12 +304,12 @@ export function PortalLayout() {
         {/* Navigation Links with Signature Curved Cutout Active Pill */}
         <nav
           aria-label="Portal navigation"
-          className="flex-1 overflow-y-auto overflow-x-hidden dark-scrollbar py-5 pl-3 sm:pl-4 space-y-4"
+          className="flex-1 overflow-y-auto overflow-x-hidden dark-scrollbar py-4 pl-3 sm:pl-4 pr-0 space-y-3"
         >
           {navGroups.map((group) => (
             <div key={group.heading} className="space-y-1">
               {!collapsed && (
-                <div className="px-3 pb-1 text-[9.5px] font-bold uppercase tracking-[0.14em] text-[#e5be65]/80">
+                <div className="px-3 pb-1 text-[9.5px] font-bold uppercase tracking-[0.14em] text-[#7dd3fc]/80">
                   {group.heading}
                 </div>
               )}
@@ -359,7 +332,7 @@ export function PortalLayout() {
                         } text-[11px] uppercase tracking-[0.08em] font-semibold transition-colors ${
                           active
                             ? collapsed
-                              ? 'bg-[var(--surface-canvas)] text-[#2c4343] dark:text-white'
+                              ? 'bg-[var(--surface-canvas)] text-[#11173b] dark:text-white'
                               : 'sidebar-nav-active z-10'
                             : 'text-white/85 hover:text-white hover:bg-white/8 rounded-l-full'
                         }`}
@@ -367,14 +340,14 @@ export function PortalLayout() {
                         <span className={`flex items-center ${collapsed ? 'justify-center' : 'gap-3 min-w-0'}`}>
                           <Icon
                             className={`w-4 h-4 shrink-0 ${
-                              active ? 'text-[#d49e2a]' : 'text-[#e0af3c]'
+                              active ? 'text-[#ea5853]' : 'text-[#38bdf8]'
                             }`}
                             aria-hidden="true"
                           />
                           {!collapsed && <span className="truncate">{item.label}</span>}
                         </span>
                         {!collapsed && isNotif && unreadCount > 0 && (
-                          <span className="px-1.5 py-0.5 rounded-full bg-[#d49e2a] text-white text-[9px] font-mono-tabular font-bold">
+                          <span className="px-1.5 py-0.5 rounded-full bg-[#ea5853] text-white text-[9px] font-mono-tabular font-bold">
                             {unreadCount}
                           </span>
                         )}
@@ -387,34 +360,15 @@ export function PortalLayout() {
           ))}
         </nav>
 
-        {/* Bottom Active Departments/Teams Stack + Dotted Golden Route Map */}
+        {/* Bottom Dotted Network Map + Sign Out (Active Ecosystem removed) */}
         {!collapsed && (
-          <div className="px-4 pt-3 pb-4 border-t border-white/10 space-y-3 shrink-0 bg-[var(--sidebar-deep)]/45">
-            <div>
-              <div className="text-[10px] font-bold uppercase tracking-[0.12em] text-[#e5be65] mb-2">
-                Active Ecosystem
-              </div>
-              <div className="flex items-center -space-x-2">
-                {ACTIVE_STACK_BADGES.map((code) => (
-                  <span
-                    key={code}
-                    className="w-7 h-7 rounded-full bg-[#2a4242] ring-2 ring-[var(--sidebar-bg)] text-[9px] font-bold text-white flex items-center justify-center"
-                  >
-                    {code}
-                  </span>
-                ))}
-                <span className="w-7 h-7 rounded-full bg-[#d49e2a] ring-2 ring-[var(--sidebar-bg)] text-[9px] font-bold font-mono-tabular text-white flex items-center justify-center">
-                  {activeTeamCount !== null ? `+${activeTeamCount}` : 'DS'}
-                </span>
-              </div>
-            </div>
-
+          <div className="px-4 pt-3 pb-4 border-t border-white/10 space-y-3 shrink-0 bg-[var(--sidebar-deep)]/65">
             <AcademicNetworkMap compact className="opacity-90" />
 
             <button
               type="button"
               onClick={handleSignOut}
-              className="w-full flex items-center justify-center gap-2 py-2 rounded-full text-[11px] font-semibold uppercase tracking-wider text-white/80 hover:text-white hover:bg-rose-500/25 border border-white/15 transition-colors"
+              className="w-full flex items-center justify-center gap-2 py-2 rounded-full text-[11px] font-semibold uppercase tracking-wider text-white/80 hover:text-white hover:bg-[#ea5853]/25 border border-white/15 transition-colors"
             >
               <LogOut className="w-3.5 h-3.5" aria-hidden="true" />
               <span>Sign Out</span>
@@ -440,129 +394,119 @@ export function PortalLayout() {
   };
 
   return (
-    <div className="portal-theme relative min-h-screen overflow-x-clip bg-[var(--surface-outer)] text-[var(--text-ink)] p-2 sm:p-4 lg:p-6">
+    <div className="portal-theme relative min-h-screen w-full overflow-x-clip bg-[var(--surface-canvas)] text-[var(--text-ink)] flex">
       <ScrollProgressBar />
       <CursorSpotlight />
 
-      {/* Organic Reference-Image Backdrop Shapes + Peeking Warm Gold Circle */}
-      <div aria-hidden="true" className="pointer-events-none fixed inset-0 overflow-hidden z-0">
-        <div className="absolute -top-20 -left-16 w-64 h-64 sm:w-80 sm:h-80 rounded-full bg-[#d49e2a] opacity-90 dark:opacity-55" />
-        <div className="absolute -bottom-32 -right-24 w-[480px] h-[480px] rounded-full bg-[#c6d9dc]/80 dark:bg-[#1a2f32]/65" />
-        <div className="hidden lg:block absolute top-1/3 -right-12 w-56 h-56 rounded-full bg-[#e4efef]/70 dark:bg-[#1c3235]/50" />
-      </div>
+      {/* Desktop Full-Height Slate-Teal Sidebar */}
+      <aside
+        className={`hidden lg:block shrink-0 transition-[width] duration-200 ${
+          sidebarCollapsed ? 'w-[78px]' : 'w-[244px]'
+        }`}
+      >
+        <div className="sticky top-0 h-screen">
+          {renderSidebarContent(false)}
+        </div>
+      </aside>
 
-      {/* Main Floating Rounded App Shell */}
-      <div className="relative z-10 max-w-[1460px] mx-auto min-h-[calc(100vh-3rem)] rounded-[24px] lg:rounded-[30px] bg-[var(--surface-canvas)] shadow-[0_28px_72px_-20px_rgba(24,44,44,0.28)] dark:shadow-[0_28px_72px_-20px_rgba(0,0,0,0.72)] flex overflow-x-clip border border-white/55 dark:border-white/10">
-        {/* Desktop Floating Slate-Teal Sidebar */}
-        <aside
-          className={`hidden lg:block shrink-0 transition-[width] duration-200 ${
-            sidebarCollapsed ? 'w-[78px]' : 'w-[244px]'
-          }`}
-        >
-          <div className="sticky top-0 h-[calc(100vh-3rem)] min-h-[680px]">
-            {renderSidebarContent(false)}
-          </div>
-        </aside>
-
-        {/* Mobile Drawer */}
-        <AnimatePresence>
-          {mobileMenuOpen && (
+      {/* Mobile Drawer */}
+      <AnimatePresence>
+        {mobileMenuOpen && (
+          <motion.div
+            initial={{ opacity: 0 }}
+            animate={{ opacity: 1 }}
+            exit={{ opacity: 0 }}
+            transition={{ duration: 0.18 }}
+            className="fixed inset-0 z-50 lg:hidden flex"
+          >
             <motion.div
-              initial={{ opacity: 0 }}
-              animate={{ opacity: 1 }}
-              exit={{ opacity: 0 }}
-              transition={{ duration: 0.18 }}
-              className="fixed inset-0 z-50 lg:hidden flex"
+              initial={{ x: '-100%' }}
+              animate={{ x: 0 }}
+              exit={{ x: '-100%' }}
+              transition={{ type: 'spring', stiffness: 360, damping: 34 }}
+              className="w-[264px] max-w-[84vw] h-full shadow-2xl"
             >
-              <motion.div
-                initial={{ x: '-100%' }}
-                animate={{ x: 0 }}
-                exit={{ x: '-100%' }}
-                transition={{ type: 'spring', stiffness: 360, damping: 34 }}
-                className="w-[264px] max-w-[84vw] h-full p-2 bg-[var(--surface-outer)] shadow-2xl"
-              >
-                {renderSidebarContent(true)}
-              </motion.div>
-              <button
-                type="button"
-                aria-label="Close navigation backdrop"
-                className="flex-1 bg-slate-950/55 backdrop-blur-xs"
-                onClick={() => setMobileMenuOpen(false)}
-              />
+              {renderSidebarContent(true)}
             </motion.div>
-          )}
-        </AnimatePresence>
+            <button
+              type="button"
+              aria-label="Close navigation backdrop"
+              className="flex-1 bg-slate-950/55 backdrop-blur-xs"
+              onClick={() => setMobileMenuOpen(false)}
+            />
+          </motion.div>
+        )}
+      </AnimatePresence>
 
-        {/* Right Main Content Column */}
-        <div className="flex-1 min-w-0 flex flex-col">
-          {/* Clean Minimal Workspace Header */}
-          <header className="px-4 sm:px-6 lg:px-7 pt-4 pb-3 flex items-center justify-between gap-3">
-            <div className="flex items-center gap-3 min-w-0">
-              <button
-                type="button"
-                onClick={() => setMobileMenuOpen(true)}
-                aria-label="Open navigation menu"
-                className="lg:hidden p-2 rounded-full bg-[var(--surface-elevated)] border border-[var(--border-hairline)] text-[var(--text-ink)] shadow-xs"
-              >
-                <Menu className="w-4 h-4" />
-              </button>
-              <Link to="/" className="flex items-center gap-2 min-w-0 group">
-                <BrandMark size="sm" />
-                <span className="font-display text-xs sm:text-sm font-bold uppercase tracking-[0.06em] text-[var(--text-ink)] truncate">
-                  DBU ProjectFlow
-                </span>
-              </Link>
-            </div>
+      {/* Right Full-Width Main Content Column */}
+      <div className="flex-1 min-w-0 flex flex-col">
+        {/* Clean Minimal Workspace Header */}
+        <header className="px-4 sm:px-6 lg:px-8 pt-4 pb-3 flex items-center justify-between gap-4">
+          <div className="flex items-center gap-3 shrink-0">
+            <button
+              type="button"
+              onClick={() => setMobileMenuOpen(true)}
+              aria-label="Open navigation menu"
+              className="lg:hidden p-2 rounded-full bg-[var(--surface-elevated)] border border-[var(--border-hairline)] text-[var(--text-ink)] shadow-xs"
+            >
+              <Menu className="w-4 h-4" />
+            </button>
+            <Link to="/" className="flex items-center gap-2 min-w-0 group">
+              <BrandMark size="sm" />
+              <span className="font-display text-xs sm:text-sm font-bold uppercase tracking-[0.06em] text-[var(--text-ink)] whitespace-nowrap">
+                DBU ProjectFlow
+              </span>
+            </Link>
+          </div>
 
-            <div className="hidden md:flex flex-1 justify-center px-3">
-              <GlobalSearchBar />
-            </div>
-
-            <div className="flex items-center gap-2 shrink-0">
-              <Link
-                to={quickAction.to}
-                title={quickAction.title}
-                aria-label={quickAction.title}
-                className="hidden sm:inline-flex items-center justify-center w-9 h-9 rounded-full bg-[#d49e2a] hover:bg-[#bc891e] text-white shadow-xs transition-colors"
-              >
-                <Plus className="w-4 h-4" aria-hidden="true" />
-              </Link>
-
-              <LiveClockChip className="hidden xl:inline-flex py-1.5 px-3" />
-
-              <ThemeToggle />
-
-              <button
-                type="button"
-                onClick={() => setOverlayMenuOpen(true)}
-                aria-label="Open quick menu"
-                className="hidden sm:inline-flex items-center gap-1.5 rounded-full bg-[var(--surface-elevated)] border border-[var(--border-hairline)] px-3 py-2 text-[10px] font-bold uppercase tracking-wider text-[var(--text-ink)] hover:border-[#d49e2a] transition-colors"
-              >
-                <Menu className="w-3.5 h-3.5 text-[#d49e2a]" aria-hidden="true" />
-                <span>Menu</span>
-              </button>
-
-              <NotificationBellPopover notificationPagePath={notificationPath} />
-            </div>
-          </header>
-
-          {/* Mobile Search Bar */}
-          <div className="md:hidden px-4 pb-3">
+          <div className="hidden md:flex flex-1 min-w-[260px] px-1">
             <GlobalSearchBar />
           </div>
 
-          {/* Main Workspace Area */}
-          <main className="flex-1 min-w-0 px-4 sm:px-6 lg:px-7 pb-8 pt-2">
-            <motion.div
-              key={location.pathname}
-              initial={{ opacity: 0, y: 10 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+          <div className="flex items-center gap-2 shrink-0">
+            <Link
+              to={quickAction.to}
+              title={quickAction.title}
+              aria-label={quickAction.title}
+              className="hidden sm:inline-flex items-center justify-center w-9 h-9 rounded-full bg-[#ea5853] hover:bg-[#d44440] text-white shadow-xs transition-colors"
             >
-              <Outlet />
-            </motion.div>
-          </main>
+              <Plus className="w-4 h-4" aria-hidden="true" />
+            </Link>
+
+            <LiveClockChip stacked className="hidden lg:flex" />
+
+            <ThemeToggle />
+
+            <button
+              type="button"
+              onClick={() => setOverlayMenuOpen(true)}
+              aria-label="Open quick menu"
+              className="hidden sm:inline-flex items-center gap-1.5 rounded-full bg-[var(--surface-elevated)] border border-[var(--border-hairline)] px-3 py-2 text-[10px] font-bold uppercase tracking-wider text-[var(--text-ink)] hover:border-[#38bdf8] transition-colors"
+            >
+              <Menu className="w-3.5 h-3.5 text-[#ea5853]" aria-hidden="true" />
+              <span>Menu</span>
+            </button>
+
+            <NotificationBellPopover notificationPagePath={notificationPath} />
+          </div>
+        </header>
+
+        {/* Mobile Search Bar */}
+        <div className="md:hidden px-4 pb-3">
+          <GlobalSearchBar />
         </div>
+
+        {/* Main Workspace Area */}
+        <main className="flex-1 min-w-0 px-4 sm:px-6 lg:px-8 pb-8 pt-2">
+          <motion.div
+            key={location.pathname}
+            initial={{ opacity: 0, y: 10 }}
+            animate={{ opacity: 1, y: 0 }}
+            transition={{ duration: 0.24, ease: [0.22, 1, 0.36, 1] }}
+          >
+            <Outlet />
+          </motion.div>
+        </main>
       </div>
 
       <NavMenuOverlay
